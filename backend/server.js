@@ -437,7 +437,10 @@ app.get('/api/customers', async (req, res) => {
 });
 
 app.post('/api/customers', async (req, res) => {
-  const { parent_name, child_name, phone, email, is_member } = req.body;
+  let { parent_name, child_name, child_names, phone, email, is_member } = req.body;
+  if (!child_name && Array.isArray(child_names)) {
+    child_name = child_names.filter(Boolean).map(c => String(c).trim()).join(', ');
+  }
   if (!parent_name || !child_name || !phone) {
     return res.status(400).json({ success: false, message: 'Nama orang tua, nama anak, dan no telepon wajib diisi' });
   }
@@ -471,7 +474,10 @@ app.post('/api/customers', async (req, res) => {
 
 app.put('/api/customers/:id', async (req, res) => {
   const id = parseInt(req.params.id);
-  const { parent_name, child_name, phone, email, points_balance, is_member } = req.body;
+  let { parent_name, child_name, child_names, phone, email, points_balance, is_member } = req.body;
+  if (!child_name && Array.isArray(child_names)) {
+    child_name = child_names.filter(Boolean).map(c => String(c).trim()).join(', ');
+  }
 
   if (useInMemory) {
     const idx = memoryStore.customers.findIndex(c => c.id === id);

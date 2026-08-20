@@ -334,6 +334,7 @@ export const POSPage = () => {
     try {
       const payload = {
         parent_name: newCustForm.parent_name,
+        child_name: validChildren.join(', '),
         child_names: validChildren,
         phone: newCustForm.phone,
         email: newCustForm.email
