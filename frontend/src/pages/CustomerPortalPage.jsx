@@ -3,6 +3,7 @@ import { request } from '../utils/request';
 import { API_ENDPOINTS } from '../utils/endpoints';
 import { getImageUrl } from '../utils/api';
 import { Modal } from '../components/Modal';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 
 import {
@@ -36,6 +37,7 @@ export const CustomerPortalPage = () => {
 
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
+  const [tabLoading, setTabLoading] = useState(false);
   const [history, setHistory] = useState([]);
   const [souvenirs, setSouvenirs] = useState([]);
   const [activities, setActivities] = useState([]);
@@ -67,6 +69,7 @@ export const CustomerPortalPage = () => {
   }, [debouncedActivitySearch]);
 
   const fetchActivities = async () => {
+    setTabLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.ACTIVITIES.LIST, {
         limit: 20,
@@ -77,9 +80,10 @@ export const CustomerPortalPage = () => {
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      setTabLoading(false);
     }
   };
-
 
   useEffect(() => {
     if (customer) {
@@ -102,6 +106,7 @@ export const CustomerPortalPage = () => {
   };
 
   const fetchHistory = async () => {
+    setTabLoading(true);
     try {
       const res = await request.get(`${API_ENDPOINTS.CUSTOMER.HISTORY}?id=${customer.id}`);
       if (res.success) {
@@ -109,10 +114,13 @@ export const CustomerPortalPage = () => {
       }
     } catch (err) {
       toast.error('Gagal mengambil riwayat poin');
+    } finally {
+      setTabLoading(false);
     }
   };
 
   const fetchSouvenirs = async () => {
+    setTabLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.SOUVENIRS.LIST, { limit: 100 });
       if (res.success) {
@@ -120,6 +128,8 @@ export const CustomerPortalPage = () => {
       }
     } catch (err) {
       toast.error('Gagal memuat katalog souvenir');
+    } finally {
+      setTabLoading(false);
     }
   };
 
@@ -301,10 +311,20 @@ export const CustomerPortalPage = () => {
               <span className="text-xs font-black uppercase tracking-widest text-white ml-2 bg-black/20 px-2 py-0.5 rounded-full">Poin</span>
             </div>
 
-            <div className="space-y-1">
-              <p className="text-[11px] font-bold bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1 border border-white/30">
-                <Baby className="w-3.5 h-3.5 text-yellow-300" /> Anak: {customer.child_name}
-              </p>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1">
+                {customer.child_name ? (
+                  customer.child_name.split(',').map((kid, idx) => (
+                    <span key={idx} className="text-[11px] font-bold bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-lg inline-flex items-center gap-1 border border-white/30 text-yellow-200">
+                      <Baby className="w-3 h-3 text-yellow-300" /> {kid.trim()}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-[11px] font-bold bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-lg inline-flex items-center gap-1 border border-white/30 text-yellow-200">
+                    <Baby className="w-3 h-3 text-yellow-300" /> Anak
+                  </span>
+                )}
+              </div>
               {customer.is_member === 1 && (
                 <div>
                   <span className="text-[10px] bg-amber-400 text-slate-900 font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider shadow-xs">
@@ -355,7 +375,11 @@ export const CustomerPortalPage = () => {
 
         {/* DYNAMIC CONTENTS */}
         <div className="space-y-3">
-          {activeTab === 'gifts' ? (
+          {tabLoading ? (
+            <div className="bg-white rounded-2xl p-8 border-2 border-orange-100 shadow-xs">
+              <LoadingSpinner text="Memuat data..." size="md" />
+            </div>
+          ) : activeTab === 'gifts' ? (
             <>
               <div className="flex items-center justify-between">
                 <h3 className="font-extrabold text-slate-800 text-sm flex items-center gap-1.5">

@@ -55,16 +55,17 @@ CREATE TABLE `transactions` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `trx_code` VARCHAR(50) NOT NULL UNIQUE,
   `customer_id` INT NOT NULL,
-  `package_id` INT NOT NULL,
-  `package_name` VARCHAR(100) NOT NULL,
+  `package_id` INT NULL,
+  `package_name` VARCHAR(255) NOT NULL,
+  `visitors_count` INT DEFAULT 1,
   `amount` DECIMAL(12,2) NOT NULL,
   `is_weekend` TINYINT(1) DEFAULT 0,
   `points_earned` INT DEFAULT 10,
   `payment_method` ENUM('cash', 'qris', 'transfer', 'card') DEFAULT 'qris',
   `notes` TEXT,
+  `items_detail` LONGTEXT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (`customer_id`) REFERENCES `customers`(`id`) ON DELETE CASCADE,
-  FOREIGN KEY (`package_id`) REFERENCES `packages`(`id`) ON DELETE CASCADE
+  FOREIGN KEY (`customer_id`) REFERENCES `customers`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 5. Souvenirs Table

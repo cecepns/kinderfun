@@ -3,6 +3,7 @@ import { request } from '../utils/request';
 import { API_ENDPOINTS } from '../utils/endpoints';
 import { exportToExcel } from '../utils/excelExport';
 import { directPrint } from '../utils/printHelper';
+import { TableLoading } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { 
   FileText, 
@@ -86,8 +87,9 @@ export const AdminReportsPage = () => {
     const headers = [
       { label: 'Kode Transaksi', key: 'trx_code' },
       { label: 'Nama Pelanggan', key: 'customer_name' },
-      { label: 'Paket Bermain', key: 'package_name' },
-      { label: 'Biaya Tiket', key: 'amount' },
+      { label: 'Jumlah Anak (Pengunjung)', key: 'visitors_count' },
+      { label: 'Rincian Paket & Item', key: 'package_name' },
+      { label: 'Biaya Total', key: 'amount' },
       { label: 'Poin Kunjungan', key: 'points_earned' },
       { label: 'Waktu Transaksi', key: 'created_at' }
     ];
@@ -126,7 +128,7 @@ export const AdminReportsPage = () => {
       const contentHtml = `
         <div class="summary-cards">
           <div class="card">
-            <div class="card-label">Total Pengunjung / Transaksi</div>
+            <div class="card-label">Total Pengunjung Anak</div>
             <div class="card-value">${visitorStats.total_visitors} Anak</div>
           </div>
           <div class="card">
@@ -142,20 +144,22 @@ export const AdminReportsPage = () => {
               <th>No</th>
               <th>Kode TRX</th>
               <th>Nama Pelanggan</th>
-              <th>Paket Bermain</th>
+              <th>Pengunjung</th>
+              <th>Rincian Paket & Item</th>
               <th>Poin</th>
               <th style="text-align:right;">Total Biaya (Rp)</th>
             </tr>
           </thead>
           <tbody>
-            ${visitorStats.recent_visitors.length === 0 ? `<tr><td colspan="6" style="text-align:center;">Tidak ada data transaksi.</td></tr>` :
+            ${visitorStats.recent_visitors.length === 0 ? `<tr><td colspan="7" style="text-align:center;">Tidak ada data transaksi.</td></tr>` :
               visitorStats.recent_visitors.map((v, idx) => `
                 <tr>
                   <td>${idx + 1}</td>
                   <td><strong>${v.trx_code}</strong></td>
                   <td>${v.customer_name || '-'}</td>
+                  <td><strong>${v.visitors_count || 1} Anak</strong></td>
                   <td>${v.package_name || '-'}</td>
-                  <td>${v.points_earned || 0} Pts</td>
+                  <td>+${v.points_earned || 0} Pts</td>
                   <td style="text-align:right; font-weight:700;">Rp ${Number(v.amount).toLocaleString('id-ID')}</td>
                 </tr>
               `).join('')
@@ -323,21 +327,24 @@ export const AdminReportsPage = () => {
             </h3>
 
             <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-              <table className="w-full text-left text-xs text-slate-700 min-w-[650px]">
+              <table className="w-full text-left text-xs text-slate-700 min-w-[700px]">
                 <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
                   <tr>
                     <th className="p-3">No Tiket</th>
-                    <th className="p-3">Pelanggan (Ortu & Anak)</th>
-                    <th className="p-3">Paket Bermain</th>
-                    <th className="p-3">Nominal Tiket</th>
+                    <th className="p-3">Pelanggan</th>
+                    <th className="p-3">Pengunjung</th>
+                    <th className="p-3">Rincian Paket & Item</th>
+                    <th className="p-3">Nominal Total</th>
                     <th className="p-3">Perolehan Poin</th>
                     <th className="p-3">Waktu Transaksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {visitorStats.recent_visitors.length === 0 ? (
+                  {loading ? (
+                    <TableLoading colSpan={7} text="Memuat data laporan pengunjung..." />
+                  ) : visitorStats.recent_visitors.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center p-6 text-slate-400 font-medium">
+                      <td colSpan={7} className="text-center p-6 text-slate-400 font-medium">
                         Tidak ada data kunjungan pada periode ini.
                       </td>
                     </tr>
@@ -347,7 +354,12 @@ export const AdminReportsPage = () => {
                         <td className="p-3 font-bold text-purple-700 whitespace-nowrap">{v.trx_code}</td>
                         <td className="p-3 font-semibold text-slate-900">{v.customer_name || 'Pelanggan'}</td>
                         <td className="p-3 whitespace-nowrap">
-                          <span className="px-2.5 py-0.5 rounded-md bg-purple-50 text-purple-800 font-semibold border border-purple-200">
+                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold border border-indigo-200">
+                            {v.visitors_count || 1} Anak
+                          </span>
+                        </td>
+                        <td className="p-3 max-w-[220px] truncate" title={v.package_name}>
+                          <span className="text-slate-800 font-medium">
                             {v.package_name}
                           </span>
                         </td>
@@ -388,7 +400,9 @@ export const AdminReportsPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {attendanceLogs.length === 0 ? (
+                {loading ? (
+                  <TableLoading colSpan={6} text="Memuat data presensi staf..." />
+                ) : attendanceLogs.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center p-6 text-slate-400 font-medium">
                       Belum ada log presensi staf.

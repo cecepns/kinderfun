@@ -192,6 +192,24 @@ async function initDb() {
           ON DUPLICATE KEY UPDATE setting_key = setting_key;
         `);
 
+        // Check and migrate transactions table for multi-children and items support
+        try {
+          const [trxCols] = await dbPool.query("SHOW COLUMNS FROM transactions LIKE 'visitors_count'");
+          if (trxCols.length === 0) {
+            await dbPool.query("ALTER TABLE transactions ADD COLUMN visitors_count INT DEFAULT 1 AFTER package_name");
+            console.log('✅ Added visitors_count column to transactions table.');
+          }
+          const [detailCols] = await dbPool.query("SHOW COLUMNS FROM transactions LIKE 'items_detail'");
+          if (detailCols.length === 0) {
+            await dbPool.query("ALTER TABLE transactions ADD COLUMN items_detail LONGTEXT NULL AFTER notes");
+            console.log('✅ Added items_detail column to transactions table.');
+          }
+          await dbPool.query("ALTER TABLE transactions MODIFY COLUMN package_id INT NULL");
+          await dbPool.query("ALTER TABLE transactions MODIFY COLUMN package_name VARCHAR(255) NOT NULL");
+        } catch (trxMigErr) {
+          console.log('⚠️ Transactions table migration note:', trxMigErr.message);
+        }
+
         console.log('✅ Checked/created activities & settings table structure.');
       } catch (migErr) {
         console.log('⚠️ Migration warning:', migErr.message);
@@ -588,8 +606,6 @@ app.delete('/api/packages/:id', async (req, res) => {
   }
 });
 
-
-
 // Transactions & POS endpoints
 app.get('/api/transactions', async (req, res) => {
   const { page, limit, offset, search } = getPaginationParams(req);
@@ -605,7 +621,11 @@ app.get('/api/transactions', async (req, res) => {
     }
     const total = filtered.length;
     const totalPages = Math.ceil(total / limit) || 1;
-    const data = filtered.slice(offset, offset + limit);
+    const data = filtered.slice(offset, offset + limit).map(t => ({
+      ...t,
+      visitors_count: t.visitors_count || 1,
+      items_detail: typeof t.items_detail === 'string' ? JSON.parse(t.items_detail || '[]') : (t.items_detail || [])
+    }));
 
     return res.json({ success: true, data, pagination: { page, limit, total, totalPages } });
   }
@@ -633,31 +653,114 @@ app.get('/api/transactions', async (req, res) => {
     const totalPages = Math.ceil(total / limit) || 1;
 
     const [rows] = await dbPool.query(sql, [...params, limit, offset]);
+    const parsedRows = rows.map(r => {
+      let items = [];
+      try {
+        if (r.items_detail) items = JSON.parse(r.items_detail);
+      } catch (e) {
+        items = [];
+      }
+      return {
+        ...r,
+        visitors_count: r.visitors_count || 1,
+        items_detail: items
+      };
+    });
 
-    return res.json({ success: true, data: rows, pagination: { page, limit, total, totalPages } });
+    return res.json({ success: true, data: parsedRows, pagination: { page, limit, total, totalPages } });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
 });
 
 app.post('/api/transactions', async (req, res) => {
-  const { customer_id, package_id, is_weekend, payment_method, points_earned = 10, notes } = req.body;
-  if (!customer_id || !package_id) {
-    return res.status(400).json({ success: false, message: 'Pelanggan dan paket bermain wajib dipilih' });
+  const { 
+    customer_id, 
+    package_id, 
+    items, 
+    is_weekend, 
+    payment_method, 
+    points_earned, 
+    notes 
+  } = req.body;
+
+  if (!customer_id) {
+    return res.status(400).json({ success: false, message: 'Pelanggan wajib dipilih' });
   }
 
   const trxCode = 'TRX-' + new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
 
+  let finalItems = [];
+  let calculatedAmount = 0;
+  let finalVisitorsCount = 1;
+  let summaryPackageName = '';
+  let primaryPackageId = package_id || null;
+  let containsMemberPackage = false;
+
+  if (items && Array.isArray(items) && items.length > 0) {
+    finalItems = items;
+    const ticketItems = items.filter(i => i.type === 'ticket');
+    const addonItems = items.filter(i => i.type === 'item');
+
+    finalVisitorsCount = ticketItems.reduce((acc, curr) => acc + (parseInt(curr.qty) || 1), 0);
+    if (finalVisitorsCount === 0 && ticketItems.length === 0) {
+      finalVisitorsCount = 1;
+    }
+
+    calculatedAmount = items.reduce((acc, item) => {
+      const price = parseFloat(item.price || item.subtotal || 0);
+      const qty = parseInt(item.qty) || 1;
+      return acc + (item.type === 'ticket' ? price * qty : (item.subtotal ? parseFloat(item.subtotal) : price * qty));
+    }, 0);
+
+    const ticketSummary = ticketItems.map(t => `${t.child_name || 'Anak'} (${t.package_name || 'Tiket'})`).join(', ');
+    const addonSummary = addonItems.map(a => `${a.name} (x${a.qty || 1})`).join(', ');
+    summaryPackageName = [ticketSummary, addonSummary].filter(Boolean).join(' + ');
+
+    if (ticketItems.length > 0 && ticketItems[0].package_id) {
+      primaryPackageId = ticketItems[0].package_id;
+    }
+  }
+
+  // Calculate default points if not provided: default_visit_points * visitors_count
+  let finalPoints = 10;
+  let defaultPointsPerKid = 10;
+  if (useInMemory) {
+    defaultPointsPerKid = parseInt(memoryStore.settings?.default_visit_points) || 10;
+  }
+
+  if (points_earned !== undefined && points_earned !== null) {
+    finalPoints = parseInt(points_earned);
+  } else {
+    finalPoints = defaultPointsPerKid * Math.max(1, finalVisitorsCount);
+  }
+
   if (useInMemory) {
     const cust = memoryStore.customers.find(c => c.id === parseInt(customer_id));
-    const pkg = memoryStore.packages.find(p => p.id === parseInt(package_id));
-    if (!cust || !pkg) return res.status(404).json({ success: false, message: 'Pelanggan atau Paket tidak ditemukan' });
+    if (!cust) return res.status(404).json({ success: false, message: 'Pelanggan tidak ditemukan' });
 
-    const amount = is_weekend ? parseFloat(pkg.weekend_price) : parseFloat(pkg.weekday_price);
-    
+    let finalAmount = calculatedAmount;
+    if (!items || items.length === 0) {
+      const pkg = memoryStore.packages.find(p => p.id === parseInt(package_id));
+      if (!pkg) return res.status(404).json({ success: false, message: 'Paket bermain tidak ditemukan' });
+      finalAmount = is_weekend ? parseFloat(pkg.weekend_price) : parseFloat(pkg.weekday_price);
+      summaryPackageName = pkg.name;
+      primaryPackageId = pkg.id;
+      finalVisitorsCount = 1;
+      finalItems = [{
+        type: 'ticket',
+        child_name: cust.child_name || 'Anak',
+        package_id: pkg.id,
+        package_name: pkg.name,
+        price: finalAmount,
+        qty: 1
+      }];
+      if (pkg.is_member_package) containsMemberPackage = true;
+    }
+
     // Add points to customer
-    cust.points_balance = (cust.points_balance || 0) + parseInt(points_earned);
-    if (pkg.is_member_package) {
+    cust.points_balance = (cust.points_balance || 0) + finalPoints;
+    if (containsMemberPackage) {
       cust.is_member = 1;
     }
 
@@ -666,47 +769,87 @@ app.post('/api/transactions', async (req, res) => {
       trx_code: trxCode,
       customer_id: cust.id,
       customer_name: `${cust.parent_name} (${cust.child_name})`,
-      package_id: pkg.id,
-      package_name: pkg.name,
-      amount,
+      package_id: primaryPackageId,
+      package_name: (summaryPackageName || 'Tiket Masuk').substring(0, 255),
+      visitors_count: finalVisitorsCount,
+      amount: finalAmount,
       is_weekend: is_weekend ? 1 : 0,
-      points_earned: parseInt(points_earned),
+      points_earned: finalPoints,
       payment_method: payment_method || 'qris',
       notes: notes || '',
+      items_detail: JSON.stringify(finalItems),
       created_at: new Date()
     };
 
     memoryStore.transactions.unshift(newTrx);
     return res.status(201).json({
       success: true,
-      data: newTrx,
-      message: `Transaksi berhasil! Pelanggan mendapatkan ${points_earned} poin.`
+      data: {
+        ...newTrx,
+        items_detail: finalItems
+      },
+      message: `Transaksi berhasil (${finalVisitorsCount} Pengunjung)! Pelanggan mendapatkan ${finalPoints} poin.`
     });
   }
 
   try {
-    const [pkgRows] = await dbPool.query('SELECT * FROM packages WHERE id = ?', [package_id]);
-    if (pkgRows.length === 0) return res.status(404).json({ success: false, message: 'Paket tidak ditemukan' });
-    
-    const pkg = pkgRows[0];
-    const amount = is_weekend ? pkg.weekend_price : pkg.weekday_price;
+    let finalAmount = calculatedAmount;
+    if (!items || items.length === 0) {
+      const [pkgRows] = await dbPool.query('SELECT * FROM packages WHERE id = ?', [package_id]);
+      if (pkgRows.length === 0) return res.status(404).json({ success: false, message: 'Paket bermain tidak ditemukan' });
+      const pkg = pkgRows[0];
+      finalAmount = is_weekend ? pkg.weekend_price : pkg.weekday_price;
+      summaryPackageName = pkg.name;
+      primaryPackageId = pkg.id;
+      finalVisitorsCount = 1;
+      const [custRows] = await dbPool.query('SELECT * FROM customers WHERE id = ?', [customer_id]);
+      const cust = custRows[0];
+      finalItems = [{
+        type: 'ticket',
+        child_name: cust?.child_name || 'Anak',
+        package_id: pkg.id,
+        package_name: pkg.name,
+        price: finalAmount,
+        qty: 1
+      }];
+      if (pkg.is_member_package) containsMemberPackage = true;
+    }
 
     const [trxResult] = await dbPool.query(
-      `INSERT INTO transactions (trx_code, customer_id, package_id, package_name, amount, is_weekend, points_earned, payment_method, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [trxCode, customer_id, package_id, pkg.name, amount, is_weekend ? 1 : 0, points_earned, payment_method || 'qris', notes || '']
+      `INSERT INTO transactions (trx_code, customer_id, package_id, package_name, visitors_count, amount, is_weekend, points_earned, payment_method, notes, items_detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        trxCode,
+        customer_id,
+        primaryPackageId,
+        (summaryPackageName || 'Tiket Bermain').substring(0, 255),
+        finalVisitorsCount,
+        finalAmount,
+        is_weekend ? 1 : 0,
+        finalPoints,
+        payment_method || 'qris',
+        notes || '',
+        JSON.stringify(finalItems)
+      ]
     );
 
     // Update Customer points & member status
     await dbPool.query(
       'UPDATE customers SET points_balance = points_balance + ?, is_member = CASE WHEN ? = 1 THEN 1 ELSE is_member END WHERE id = ?',
-      [points_earned, pkg.is_member_package ? 1 : 0, customer_id]
+      [finalPoints, containsMemberPackage ? 1 : 0, customer_id]
     );
 
     return res.status(201).json({
       success: true,
-      data: { id: trxResult.insertId, trx_code: trxCode, amount, points_earned },
-      message: `Transaksi berhasil! Pelanggan mendapatkan ${points_earned} poin.`
+      data: { 
+        id: trxResult.insertId, 
+        trx_code: trxCode, 
+        amount: finalAmount, 
+        visitors_count: finalVisitorsCount,
+        points_earned: finalPoints,
+        items_detail: finalItems
+      },
+      message: `Transaksi berhasil (${finalVisitorsCount} Pengunjung)! Pelanggan mendapatkan ${finalPoints} poin.`
     });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -1002,8 +1145,11 @@ app.get('/api/customer/history', async (req, res) => {
       .filter(t => t.customer_id === parseInt(customerId))
       .map(t => ({
         type: 'earn',
-        description: `Kunjungan Paket ${t.package_name}`,
+        description: `Kunjungan ${t.visitors_count > 1 ? `${t.visitors_count} Anak: ` : ''}${t.package_name}`,
         points: t.points_earned,
+        visitors_count: t.visitors_count || 1,
+        amount: t.amount,
+        items_detail: typeof t.items_detail === 'string' ? JSON.parse(t.items_detail || '[]') : (t.items_detail || []),
         date: t.created_at,
         ref_code: t.trx_code
       }));
@@ -1025,7 +1171,7 @@ app.get('/api/customer/history', async (req, res) => {
 
   try {
     const [trxs] = await dbPool.query(
-      'SELECT trx_code as ref_code, package_name, points_earned as points, created_at as date FROM transactions WHERE customer_id = ?',
+      'SELECT trx_code as ref_code, package_name, visitors_count, amount, items_detail, points_earned as points, created_at as date FROM transactions WHERE customer_id = ?',
       [customerId]
     );
     const [rdms] = await dbPool.query(
@@ -1033,13 +1179,24 @@ app.get('/api/customer/history', async (req, res) => {
       [customerId]
     );
 
-    const formattedTrxs = trxs.map(t => ({
-      type: 'earn',
-      description: `Kunjungan Paket ${t.package_name}`,
-      points: t.points,
-      date: t.date,
-      ref_code: t.ref_code
-    }));
+    const formattedTrxs = trxs.map(t => {
+      let items = [];
+      try {
+        if (t.items_detail) items = JSON.parse(t.items_detail);
+      } catch (e) {
+        items = [];
+      }
+      return {
+        type: 'earn',
+        description: `Kunjungan ${t.visitors_count > 1 ? `${t.visitors_count} Anak: ` : ''}${t.package_name}`,
+        points: t.points,
+        visitors_count: t.visitors_count || 1,
+        amount: t.amount,
+        items_detail: items,
+        date: t.date,
+        ref_code: t.ref_code
+      };
+    });
 
     const formattedRdms = rdms.map(r => ({
       type: 'redeem',
@@ -1525,7 +1682,7 @@ app.get('/api/reports/visitors', async (req, res) => {
   const period = req.query.period || 'daily'; // 'daily', 'weekly', 'monthly'
 
   if (useInMemory) {
-    const totalVisitors = memoryStore.transactions.length;
+    const totalVisitors = memoryStore.transactions.reduce((acc, t) => acc + (parseInt(t.visitors_count) || 1), 0);
     const totalPointsAwarded = memoryStore.transactions.reduce((acc, t) => acc + (t.points_earned || 0), 0);
 
     return res.json({
@@ -1534,7 +1691,11 @@ app.get('/api/reports/visitors', async (req, res) => {
         period,
         total_visitors: totalVisitors,
         total_points_awarded: totalPointsAwarded,
-        recent_visitors: memoryStore.transactions.slice(0, 10)
+        recent_visitors: memoryStore.transactions.slice(0, 10).map(t => ({
+          ...t,
+          visitors_count: t.visitors_count || 1,
+          items_detail: typeof t.items_detail === 'string' ? JSON.parse(t.items_detail || '[]') : (t.items_detail || [])
+        }))
       }
     });
   }
@@ -1545,20 +1706,34 @@ app.get('/api/reports/visitors', async (req, res) => {
     if (period === 'monthly') dateFilter = 't.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)';
 
     const [stats] = await dbPool.query(
-      `SELECT COUNT(*) as total_visitors, SUM(points_earned) as total_points FROM transactions t WHERE ${dateFilter}`
+      `SELECT COALESCE(SUM(COALESCE(t.visitors_count, 1)), 0) as total_visitors, COALESCE(SUM(points_earned), 0) as total_points FROM transactions t WHERE ${dateFilter}`
     );
 
     const [recent] = await dbPool.query(
       `SELECT t.*, CONCAT(c.parent_name, ' (', c.child_name, ')') as customer_name FROM transactions t JOIN customers c ON t.customer_id = c.id WHERE ${dateFilter} ORDER BY t.id DESC LIMIT 50`
     );
 
+    const parsedRecent = recent.map(r => {
+      let items = [];
+      try {
+        if (r.items_detail) items = JSON.parse(r.items_detail);
+      } catch (e) {
+        items = [];
+      }
+      return {
+        ...r,
+        visitors_count: r.visitors_count || 1,
+        items_detail: items
+      };
+    });
+
     return res.json({
       success: true,
       data: {
         period,
-        total_visitors: stats[0].total_visitors || 0,
-        total_points_awarded: stats[0].total_points || 0,
-        recent_visitors: recent
+        total_visitors: Number(stats[0].total_visitors) || 0,
+        total_points_awarded: Number(stats[0].total_points) || 0,
+        recent_visitors: parsedRecent
       }
     });
   } catch (err) {

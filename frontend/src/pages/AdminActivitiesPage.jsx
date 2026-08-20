@@ -5,8 +5,8 @@ import { request } from '../utils/request';
 import { API_ENDPOINTS } from '../utils/endpoints';
 import { getImageUrl } from '../utils/api';
 import { Modal } from '../components/Modal';
-
 import { Pagination } from '../components/Pagination';
+import { TableLoading } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import {
   FileText,
@@ -24,6 +24,7 @@ import {
 
 export const AdminActivitiesPage = () => {
   const [activities, setActivities] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -60,6 +61,7 @@ export const AdminActivitiesPage = () => {
   }, [page, limit, debouncedSearch]);
 
   const fetchActivities = async () => {
+    setLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.ACTIVITIES.LIST, {
         page,
@@ -72,7 +74,9 @@ export const AdminActivitiesPage = () => {
         setTotalPages(res.pagination.totalPages);
       }
     } catch (err) {
-      toast.error(err.message || 'Gagal memuat artikel & kegiatan');
+      toast.error(err.message || 'Gagal memuat kegiatan');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -285,7 +289,9 @@ export const AdminActivitiesPage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {activities.length === 0 ? (
+              {loading ? (
+                <TableLoading colSpan={6} text="Memuat artikel & kegiatan..." />
+              ) : activities.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center p-6 text-slate-400 font-medium">
                     Belum ada artikel atau kegiatan yang ditambahkan.

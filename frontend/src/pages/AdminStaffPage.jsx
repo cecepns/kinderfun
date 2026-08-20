@@ -3,6 +3,7 @@ import { request } from '../utils/request';
 import { API_ENDPOINTS } from '../utils/endpoints';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { TableLoading } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { 
   Users, 
@@ -19,6 +20,7 @@ import {
 
 export const AdminStaffPage = () => {
   const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -43,6 +45,7 @@ export const AdminStaffPage = () => {
   }, [page, limit, search]);
 
   const fetchUsers = async () => {
+    setLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.USERS.LIST, { page, limit, search });
       if (res.success) {
@@ -52,6 +55,8 @@ export const AdminStaffPage = () => {
       }
     } catch (err) {
       toast.error(err.message || 'Gagal memuat data pegawai');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -193,7 +198,9 @@ export const AdminStaffPage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {users.length === 0 ? (
+              {loading ? (
+                <TableLoading colSpan={5} text="Memuat data pegawai..." />
+              ) : users.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="text-center p-6 text-slate-400 font-medium">
                     Tidak ada data pegawai.

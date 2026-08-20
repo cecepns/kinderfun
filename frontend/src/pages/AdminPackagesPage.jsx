@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { request } from '../utils/request';
 import { API_ENDPOINTS } from '../utils/endpoints';
 import { Modal } from '../components/Modal';
+import { LoadingSpinner } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { 
   Ticket, 
@@ -164,8 +165,15 @@ export const AdminPackagesPage = () => {
       </div>
 
       {/* Grid of Packages */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-        {packages.map((pkg) => (
+      {loading ? (
+        <LoadingSpinner text="Memuat paket bermain..." size="lg" />
+      ) : packages.length === 0 ? (
+        <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 font-semibold">
+          Belum ada paket bermain.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {packages.map((pkg) => (
           <div
             key={pkg.id}
             className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex flex-col justify-between hover:shadow-xs transition-all"
@@ -222,6 +230,7 @@ export const AdminPackagesPage = () => {
           </div>
         ))}
       </div>
+      )}
 
       {/* Modal Create / Edit Package */}
       <Modal

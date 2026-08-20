@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from '../utils/endpoints';
 import { getImageUrl } from '../utils/api';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { LoadingSpinner, TableLoading } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 
 import { 
@@ -12,20 +13,21 @@ import {
   Sparkles, 
   Search, 
   ShoppingBag, 
-  Plus,
-  Edit3,
-  Trash2,
-  UserCheck,
-  Clock,
-  CheckCircle2,
-  Upload,
-  Image as ImageIcon
+  Plus, 
+  Edit3, 
+  Trash2, 
+  UserCheck, 
+  Clock, 
+  CheckCircle2, 
+  Upload, 
+  Image as ImageIcon 
 } from 'lucide-react';
 
 
 export const RewardCatalogPage = ({ user }) => {
   const [activeTab, setActiveTab] = useState('catalog'); // 'catalog' or 'claims'
   const [souvenirs, setSouvenirs] = useState([]);
+  const [souvenirsLoading, setSouvenirsLoading] = useState(true);
   const [selectedSouvenir, setSelectedSouvenir] = useState(null);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
@@ -37,6 +39,7 @@ export const RewardCatalogPage = ({ user }) => {
 
   // Claims States
   const [claims, setClaims] = useState([]);
+  const [claimsLoading, setClaimsLoading] = useState(true);
   const [claimsPage, setClaimsPage] = useState(1);
   const [claimsLimit, setClaimsLimit] = useState(10);
   const [claimsTotal, setClaimsTotal] = useState(0);
@@ -107,6 +110,7 @@ export const RewardCatalogPage = ({ user }) => {
   }, [claimsPage, claimsLimit, claimsDebouncedSearch, activeTab]);
 
   const fetchSouvenirs = async () => {
+    setSouvenirsLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.SOUVENIRS.LIST, { page, limit, search });
       if (res.success) {
@@ -116,10 +120,13 @@ export const RewardCatalogPage = ({ user }) => {
       }
     } catch (err) {
       toast.error(err.message || 'Gagal memuat souvenir');
+    } finally {
+      setSouvenirsLoading(false);
     }
   };
 
   const fetchClaims = async () => {
+    setClaimsLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.SOUVENIRS.REDEMPTIONS_LIST, {
         page: claimsPage,
@@ -133,6 +140,8 @@ export const RewardCatalogPage = ({ user }) => {
       }
     } catch (err) {
       toast.error(err.message || 'Gagal memuat daftar pesanan');
+    } finally {
+      setClaimsLoading(false);
     }
   };
 
@@ -408,79 +417,87 @@ export const RewardCatalogPage = ({ user }) => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
-              {souvenirs.map((item) => {
-                const isBroken = failedImages[item.id] || !item.image_url;
+            {souvenirsLoading ? (
+              <LoadingSpinner text="Memuat katalog souvenir..." size="lg" />
+            ) : souvenirs.length === 0 ? (
+              <div className="p-12 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 font-semibold">
+                Tidak ada data souvenir.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+                {souvenirs.map((item) => {
+                  const isBroken = failedImages[item.id] || !item.image_url;
 
-                return (
-                  <div
-                    key={item.id}
-                    className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-col justify-between hover:shadow-xs transition-all hover:border-purple-200 group"
-                  >
-                    <div>
-                      {/* Image with Broken Image Fallback */}
-                      <div className="w-full h-40 rounded-xl overflow-hidden mb-3 bg-purple-50 border border-purple-100 relative flex items-center justify-center">
-                        {isBroken ? (
-                          <div className="flex flex-col items-center justify-center text-purple-400 p-4 text-center">
-                            <Gift className="w-10 h-10 mb-1 stroke-1" />
-                            <span className="text-[10px] font-semibold text-purple-500">Kinderfun Gift</span>
-                          </div>
-                        ) : (
-                          <img
-                            src={getImageUrl(item.image_url)}
-                            alt={item.name}
-                            onError={() => handleImageError(item.id)}
-                            className="w-full h-full object-cover"
-                          />
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-col justify-between hover:shadow-xs transition-all hover:border-purple-200 group"
+                    >
+                      <div>
+                        {/* Image with Broken Image Fallback */}
+                        <div className="w-full h-40 rounded-xl overflow-hidden mb-3 bg-purple-50 border border-purple-100 relative flex items-center justify-center">
+                          {isBroken ? (
+                            <div className="flex flex-col items-center justify-center text-purple-400 p-4 text-center">
+                              <Gift className="w-10 h-10 mb-1 stroke-1" />
+                              <span className="text-[10px] font-semibold text-purple-500">Kinderfun Gift</span>
+                            </div>
+                          ) : (
+                            <img
+                              src={getImageUrl(item.image_url)}
+                              alt={item.name}
+                              onError={() => handleImageError(item.id)}
+                              className="w-full h-full object-cover"
+                            />
 
-                        )}
+                          )}
 
-                        <span className="absolute top-2.5 right-2.5 bg-purple-600 text-white font-bold text-[11px] px-2 py-0.5 rounded-md shadow-2xs flex items-center gap-1">
-                          <Sparkles className="w-3 h-3 text-amber-300" /> {item.point_cost} Poin
-                        </span>
-                      </div>
-
-                      <h3 className="font-bold text-slate-900 text-sm leading-snug">{item.name}</h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description || 'Hadiah souvenir menarik untuk anak.'}</p>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-slate-500 font-medium">
-                          Stok: <strong className="text-slate-900">{item.stock} pcs</strong>
-                        </span>
-
-                        {/* Admin Actions */}
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => openEditModal(item)}
-                            className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all"
-                            title="Edit Souvenir"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteSouvenir(item)}
-                            className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 transition-all"
-                            title="Hapus Souvenir"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <span className="absolute top-2.5 right-2.5 bg-purple-600 text-white font-bold text-[11px] px-2 py-0.5 rounded-md shadow-2xs flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-amber-300" /> {item.point_cost} Poin
+                          </span>
                         </div>
+
+                        <h3 className="font-bold text-slate-900 text-sm leading-snug">{item.name}</h3>
+                        <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description || 'Hadiah souvenir menarik untuk anak.'}</p>
                       </div>
 
-                      <button
-                        onClick={() => openRedeemModal(item)}
-                        disabled={item.stock <= 0}
-                        className="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <ShoppingBag className="w-3.5 h-3.5" /> Tukar Poin
-                      </button>
+                      <div className="mt-4 pt-3 border-t border-slate-100 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs text-slate-500 font-medium">
+                            Stok: <strong className="text-slate-900">{item.stock} pcs</strong>
+                          </span>
+
+                          {/* Admin Actions */}
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => openEditModal(item)}
+                              className="p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all"
+                              title="Edit Souvenir"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteSouvenir(item)}
+                              className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 transition-all"
+                              title="Hapus Souvenir"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => openRedeemModal(item)}
+                          disabled={item.stock <= 0}
+                          className="w-full py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-1.5"
+                        >
+                          <ShoppingBag className="w-3.5 h-3.5" /> Tukar Poin
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
 
             <Pagination
               page={page}
@@ -522,7 +539,9 @@ export const RewardCatalogPage = ({ user }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {claims.length === 0 ? (
+                  {claimsLoading ? (
+                    <TableLoading colSpan={8} text="Memuat daftar pesanan klaim..." />
+                  ) : claims.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="text-center p-6 text-slate-400 font-medium">
                         Tidak ada daftar pesanan penukaran.

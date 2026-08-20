@@ -5,6 +5,7 @@ import { exportToExcel } from '../utils/excelExport';
 import { directPrint } from '../utils/printHelper';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { TableLoading } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { 
   TrendingUp, 
@@ -33,6 +34,7 @@ export const AdminFinancePage = () => {
   });
 
   const [expenses, setExpenses] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -66,6 +68,7 @@ export const AdminFinancePage = () => {
   };
 
   const fetchExpenses = async () => {
+    setLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.EXPENSES.LIST, { page, limit, search });
       if (res.success) {
@@ -75,6 +78,8 @@ export const AdminFinancePage = () => {
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -354,7 +359,9 @@ export const AdminFinancePage = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {expenses.length === 0 ? (
+              {loading ? (
+                <TableLoading colSpan={6} text="Memuat data pengeluaran..." />
+              ) : expenses.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center p-6 text-slate-400 font-medium">
                     Belum ada pengeluaran yang dicatat.

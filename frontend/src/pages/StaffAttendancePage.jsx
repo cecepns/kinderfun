@@ -3,6 +3,7 @@ import { request } from '../utils/request';
 import { API_ENDPOINTS } from '../utils/endpoints';
 import { Modal } from '../components/Modal';
 import { Pagination } from '../components/Pagination';
+import { TableLoading } from '../components/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { 
   UserCheck, 
@@ -20,6 +21,7 @@ import {
 
 export const StaffAttendancePage = ({ user }) => {
   const [attendance, setAttendance] = useState([]);
+  const [tableLoading, setTableLoading] = useState(true);
   const [staffList, setStaffList] = useState([]);
   const [todayRecord, setTodayRecord] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString('id-ID'));
@@ -59,6 +61,7 @@ export const StaffAttendancePage = ({ user }) => {
   }, [page, limit, search]);
 
   const fetchAttendance = async () => {
+    setTableLoading(true);
     try {
       const res = await request.get(API_ENDPOINTS.ATTENDANCE.LIST, { page, limit, search });
       if (res.success) {
@@ -72,6 +75,8 @@ export const StaffAttendancePage = ({ user }) => {
       }
     } catch (err) {
       toast.error(err.message || 'Gagal memuat data presensi');
+    } finally {
+      setTableLoading(false);
     }
   };
 
@@ -366,7 +371,9 @@ export const StaffAttendancePage = ({ user }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {attendance.length === 0 ? (
+              {tableLoading ? (
+                <TableLoading colSpan={user?.role === 'admin' ? 7 : 6} text="Memuat data presensi staf..." />
+              ) : attendance.length === 0 ? (
                 <tr>
                   <td colSpan={user?.role === 'admin' ? 7 : 6} className="text-center p-6 text-slate-400 font-medium">
                     Belum ada data presensi.

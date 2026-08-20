@@ -163,8 +163,57 @@ export const printThermalReceipt = (receipt) => {
   doc.open();
 
   const formatPrice = (val) => {
-    return 'Rp ' + Number(val).toLocaleString('id-ID');
+    return 'Rp ' + Number(val || 0).toLocaleString('id-ID');
   };
+
+  const items = Array.isArray(receipt.items_detail) ? receipt.items_detail : [];
+  const ticketItems = items.filter(i => i.type === 'ticket');
+  const addonItems = items.filter(i => i.type === 'item');
+
+  let itemsHtml = '';
+  if (items.length > 0) {
+    if (ticketItems.length > 0) {
+      itemsHtml += `
+        <table class="info-table">
+          <tr>
+            <td colspan="2" class="bold" style="font-size:8.5px; padding-bottom:2px;">TIKET BERMAIN (${ticketItems.length} ANAK):</td>
+          </tr>
+          ${ticketItems.map((t, idx) => `
+            <tr>
+              <td>${idx + 1}. ${t.child_name || 'Anak'} (${t.package_name || 'Tiket'})</td>
+              <td class="text-right bold">${formatPrice((t.price || 0) * (t.qty || 1))}</td>
+            </tr>
+          `).join('')}
+        </table>
+      `;
+    }
+
+    if (addonItems.length > 0) {
+      itemsHtml += `
+        ${ticketItems.length > 0 ? '<div style="margin: 3px 0;"></div>' : ''}
+        <table class="info-table">
+          <tr>
+            <td colspan="2" class="bold" style="font-size:8.5px; padding-bottom:2px;">ITEM / BARANG TAMBAHAN:</td>
+          </tr>
+          ${addonItems.map((a) => `
+            <tr>
+              <td>• ${a.name} (${a.qty || 1}x)</td>
+              <td class="text-right bold">${formatPrice(a.subtotal || (a.price * (a.qty || 1)))}</td>
+            </tr>
+          `).join('')}
+        </table>
+      `;
+    }
+  } else {
+    itemsHtml = `
+      <table class="info-table">
+        <tr>
+          <td class="bold">${receipt.package_name || 'Tiket Bermain'}</td>
+          <td class="text-right bold">${formatPrice(receipt.amount)}</td>
+        </tr>
+      </table>
+    `;
+  }
 
   doc.write(`
     <!DOCTYPE html>
@@ -214,7 +263,7 @@ export const printThermalReceipt = (receipt) => {
             border-collapse: collapse;
           }
           .info-table td {
-            padding: 1px 0;
+            padding: 1.5px 0;
             font-size: 9px;
             vertical-align: top;
           }
@@ -240,7 +289,11 @@ export const printThermalReceipt = (receipt) => {
           </tr>
           <tr>
             <td>Waktu:</td>
-            <td class="text-right">${receipt.date}</td>
+            <td class="text-right">${receipt.date || new Date().toLocaleString('id-ID')}</td>
+          </tr>
+          <tr>
+            <td>Tarif:</td>
+            <td class="text-right">${receipt.is_weekend ? 'Weekend / Libur' : 'Weekday'}</td>
           </tr>
         </table>
         
@@ -257,27 +310,21 @@ export const printThermalReceipt = (receipt) => {
         
         <div class="divider"></div>
         
-        <table class="info-table">
-          <tr>
-            <td class="bold">${receipt.package_name}</td>
-            <td class="text-right bold">${formatPrice(receipt.amount)}</td>
-          </tr>
-          <tr>
-            <td colspan="2" style="font-size: 8px;">
-              ${receipt.is_weekend ? 'Tarif Weekend / Libur' : 'Tarif Hari Kerja (Weekday)'}
-            </td>
-          </tr>
-        </table>
+        ${itemsHtml}
         
         <div class="divider"></div>
         
         <table class="info-table">
           <tr>
-            <td>Metode Bayar:</td>
-            <td class="text-right uppercase bold">${receipt.payment_method}</td>
+            <td>Pengunjung:</td>
+            <td class="text-right bold">${receipt.visitors_count || ticketItems.length || 1} Anak</td>
           </tr>
           <tr>
-            <td class="bold">Total:</td>
+            <td>Metode Bayar:</td>
+            <td class="text-right uppercase bold">${receipt.payment_method || 'QRIS'}</td>
+          </tr>
+          <tr>
+            <td class="bold" style="font-size: 10px;">TOTAL BAYAR:</td>
             <td class="text-right bold" style="font-size: 11px;">${formatPrice(receipt.amount)}</td>
           </tr>
         </table>
