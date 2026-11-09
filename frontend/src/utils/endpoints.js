@@ -51,12 +51,15 @@ export const API_ENDPOINTS = {
   EXPENSES: {
     LIST: "/expenses",
     CREATE: "/expenses",
+    UPDATE: (id) => `/expenses/${id}`,
     DELETE: (id) => `/expenses/${id}`,
   },
   REPORTS: {
     VISITORS: "/reports/visitors",
+    VISITORS_HISTORY: "/reports/visitors/history",
     ATTENDANCE: "/reports/attendance",
     FINANCE: "/reports/finance",
+    FINANCE_HISTORY: "/reports/finance/history",
   },
   UPLOAD: "/upload",
   ACTIVITIES: {
