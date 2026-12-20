@@ -1,7 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { request } from '../utils/request';
-import { API_ENDPOINTS } from '../utils/endpoints';
 import {
   Ticket,
   Award,
@@ -13,29 +11,11 @@ import {
   Tag,
   X,
   LogOut,
-  ShieldCheck,
-  Sparkles,
   Newspaper,
   HeartHandshake
 } from 'lucide-react';
 
 export const Sidebar = ({ isOpen, onClose, user, onLogout }) => {
-  const [defaultPoints, setDefaultPoints] = useState(10);
-
-  useEffect(() => {
-    fetchSettings();
-  }, []);
-
-  const fetchSettings = async () => {
-    try {
-      const res = await request.get(API_ENDPOINTS.SETTINGS.GET);
-      if (res.success && res.data && res.data.default_visit_points) {
-        setDefaultPoints(parseInt(res.data.default_visit_points) || 10);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
 
   const navItems = [
 
@@ -95,13 +75,13 @@ export const Sidebar = ({ isOpen, onClose, user, onLogout }) => {
         })}
       </nav>
 
-      {/* Quick Points Info Card */}
-      <div className="p-3 m-3 bg-white/15 rounded-xl border border-white/20 text-center shrink-0 backdrop-blur-sm">
-        <div className="flex items-center justify-center gap-1 mb-0.5">
-          <Sparkles className="w-3 h-3 text-yellow-300" />
-          <p className="text-[10px] font-bold text-orange-100">Info Poin Pelanggan</p>
-        </div>
-        <p className="text-xs font-black text-yellow-300">1 Kunjungan = {defaultPoints} Poin</p>
+      {/* Promo Poin Banner */}
+      <div className="m-3 rounded-xl overflow-hidden border border-white/25 shadow-md shrink-0 bg-orange-600/40">
+        <img
+          src="/promo-poin-kinderfun.png"
+          alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
+          className="w-full h-auto object-cover block"
+        />
       </div>
 
 

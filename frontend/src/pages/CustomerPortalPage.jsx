@@ -224,7 +224,15 @@ export const CustomerPortalPage = () => {
           </div>
 
           {/* Form Body */}
-          <div className="p-8 space-y-6">
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="rounded-2xl overflow-hidden border border-orange-200 shadow-sm">
+              <img
+                src="/promo-poin-kinderfun.png"
+                alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
+                className="w-full h-auto object-cover block"
+              />
+            </div>
+
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Nomor WhatsApp Pelanggan *</label>
@@ -334,6 +342,15 @@ export const CustomerPortalPage = () => {
               )}
             </div>
           </div>
+        </div>
+
+        {/* PROMO POIN BANNER */}
+        <div className="rounded-2xl overflow-hidden border-2 border-orange-200 shadow-md">
+          <img
+            src="/promo-poin-kinderfun.png"
+            alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
+            className="w-full h-auto object-cover block"
+          />
         </div>
 
         {/* NAVIGATION BUTTONS */}
