@@ -75,12 +75,12 @@ export const Sidebar = ({ isOpen, onClose, user, onLogout }) => {
         })}
       </nav>
 
-      {/* Promo Poin Banner */}
-      <div className="m-3 rounded-xl overflow-hidden border border-white/25 shadow-md shrink-0 bg-orange-600/40">
+      {/* Promo Poin Graphic */}
+      <div className="px-3 py-2 shrink-0">
         <img
           src="/promo-poin-kinderfun.png"
           alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
-          className="w-full h-auto object-cover block"
+          className="w-full h-auto object-contain block drop-shadow-sm"
         />
       </div>
 
