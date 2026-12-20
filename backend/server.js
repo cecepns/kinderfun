@@ -274,6 +274,7 @@ async function initDb() {
         CREATE TABLE IF NOT EXISTS yatim_happy_day (
           id INT AUTO_INCREMENT PRIMARY KEY,
           voucher_code VARCHAR(50) NOT NULL UNIQUE,
+          nik VARCHAR(20) NULL,
           child_name VARCHAR(100) NOT NULL,
           age INT NOT NULL,
           companion_phone VARCHAR(30) NOT NULL,
@@ -284,6 +285,16 @@ async function initDb() {
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
       `);
+
+      try {
+        const [yatimCols] = await dbPool.query("SHOW COLUMNS FROM yatim_happy_day LIKE 'nik'");
+        if (yatimCols.length === 0) {
+          await dbPool.query("ALTER TABLE yatim_happy_day ADD COLUMN nik VARCHAR(20) NULL AFTER voucher_code");
+          console.log('✅ Added nik column to yatim_happy_day table.');
+        }
+      } catch (yatimMigErr) {
+        console.error('⚠️ Yatim Happy Day table migration error:', getErrorMessage(yatimMigErr));
+      }
 
       // Check and migrate transactions table for multi-children and items support
       try {
@@ -1964,9 +1975,9 @@ app.get('/api/yatim-happy-day', async (req, res) => {
     }
 
     if (search) {
-      conditions.push('(child_name LIKE ? OR voucher_code LIKE ? OR companion_phone LIKE ? OR address LIKE ?)');
+      conditions.push('(child_name LIKE ? OR nik LIKE ? OR voucher_code LIKE ? OR companion_phone LIKE ? OR address LIKE ?)');
       const pattern = `%${search}%`;
-      params.push(pattern, pattern, pattern, pattern);
+      params.push(pattern, pattern, pattern, pattern, pattern);
     }
 
     const whereClause = conditions.length > 0 ? ' WHERE ' + conditions.join(' AND ') : '';
@@ -2004,7 +2015,7 @@ app.get('/api/yatim-happy-day', async (req, res) => {
 });
 
 app.post('/api/yatim-happy-day', async (req, res) => {
-  const { child_name, age, companion_phone, address, play_date, status, notes, voucher_code } = req.body;
+  const { nik, child_name, age, companion_phone, address, play_date, status, notes, voucher_code } = req.body;
   if (!child_name || !age || !companion_phone || !address) {
     return res.status(400).json({
       success: false,
@@ -2017,6 +2028,7 @@ app.post('/api/yatim-happy-day', async (req, res) => {
     return res.status(400).json({ success: false, message: 'Usia anak harus antara 1 - 17 tahun' });
   }
 
+  const cleanNik = nik ? String(nik).trim() : '';
   const targetDate = isValidDateStr(play_date) ? play_date.trim() : formatLocalDate(new Date());
 
   try {
@@ -2045,9 +2057,9 @@ app.post('/api/yatim-happy-day', async (req, res) => {
     const validStatus = status === 'registered' ? 'registered' : 'played';
 
     const [result] = await dbPool.query(
-      `INSERT INTO yatim_happy_day (voucher_code, child_name, age, companion_phone, address, play_date, status, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [generatedCode, String(child_name).trim(), parsedAge, String(companion_phone).trim(), String(address).trim(), targetDate, validStatus, notes || '']
+      `INSERT INTO yatim_happy_day (voucher_code, nik, child_name, age, companion_phone, address, play_date, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [generatedCode, cleanNik, String(child_name).trim(), parsedAge, String(companion_phone).trim(), String(address).trim(), targetDate, validStatus, notes || '']
     );
 
     return res.status(201).json({
@@ -2055,6 +2067,7 @@ app.post('/api/yatim-happy-day', async (req, res) => {
       data: {
         id: result.insertId,
         voucher_code: generatedCode,
+        nik: cleanNik,
         child_name: String(child_name).trim(),
         age: parsedAge,
         companion_phone: String(companion_phone).trim(),
@@ -2072,7 +2085,7 @@ app.post('/api/yatim-happy-day', async (req, res) => {
 
 app.put('/api/yatim-happy-day/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const { child_name, age, companion_phone, address, play_date, status, notes } = req.body;
+  const { nik, child_name, age, companion_phone, address, play_date, status, notes } = req.body;
   if (!child_name || !age || !companion_phone || !address) {
     return res.status(400).json({
       success: false,
@@ -2085,6 +2098,7 @@ app.put('/api/yatim-happy-day/:id', async (req, res) => {
     return res.status(400).json({ success: false, message: 'Usia anak harus antara 1 - 17 tahun' });
   }
 
+  const cleanNik = nik ? String(nik).trim() : '';
   const targetDate = isValidDateStr(play_date) ? play_date.trim() : formatLocalDate(new Date());
   const validStatus = status === 'registered' ? 'registered' : 'played';
 
@@ -2113,9 +2127,9 @@ app.put('/api/yatim-happy-day/:id', async (req, res) => {
 
     await dbPool.query(
       `UPDATE yatim_happy_day
-       SET child_name = ?, age = ?, companion_phone = ?, address = ?, play_date = ?, status = ?, notes = ?
+       SET nik = ?, child_name = ?, age = ?, companion_phone = ?, address = ?, play_date = ?, status = ?, notes = ?
        WHERE id = ?`,
-      [String(child_name).trim(), parsedAge, String(companion_phone).trim(), String(address).trim(), targetDate, validStatus, notes || '', id]
+      [cleanNik, String(child_name).trim(), parsedAge, String(companion_phone).trim(), String(address).trim(), targetDate, validStatus, notes || '', id]
     );
 
     return res.json({ success: true, message: 'Data peserta Yatim Happy Day berhasil diperbarui' });

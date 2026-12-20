@@ -56,6 +56,7 @@ export const YatimHappyDayPage = ({ user }) => {
   const [editingEntry, setEditingEntry] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
+    nik: '',
     child_name: '',
     age: '',
     companion_phone: '',
@@ -113,6 +114,7 @@ export const YatimHappyDayPage = ({ user }) => {
   const openCreateModal = () => {
     setEditingEntry(null);
     setForm({
+      nik: '',
       child_name: '',
       age: '',
       companion_phone: '',
@@ -127,6 +129,7 @@ export const YatimHappyDayPage = ({ user }) => {
   const openEditModal = (entry) => {
     setEditingEntry(entry);
     setForm({
+      nik: entry.nik || '',
       child_name: entry.child_name || '',
       age: entry.age || '',
       companion_phone: entry.companion_phone || '',
@@ -253,7 +256,8 @@ export const YatimHappyDayPage = ({ user }) => {
             <div class="title">KINDERFUN PLAYGROUND</div>
             <div class="sub">Voucher Bermain Gratis - Yatim Happy Day</div>
             <div class="code">${entry.voucher_code}</div>
-            <div class="row"><span class="label">Nama Anak</span><span class="val">${entry.child_name}</span></div>
+            <div className="row"><span class="label">Nama Anak</span><span class="val">${entry.child_name}</span></div>
+            <div class="row"><span class="label">NIK</span><span class="val">${entry.nik || '-'}</span></div>
             <div class="row"><span class="label">Usia</span><span class="val">${entry.age} Tahun</span></div>
             <div class="row"><span class="label">No. HP Pendamping</span><span class="val">${entry.companion_phone}</span></div>
             <div class="row"><span class="label">Alamat</span><span class="val">${entry.address}</span></div>
@@ -343,7 +347,7 @@ export const YatimHappyDayPage = ({ user }) => {
             <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
             <input
               type="text"
-              placeholder="Cari nama anak / kode voucher / HP / alamat..."
+              placeholder="Cari nama anak / NIK / kode voucher / HP..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-orange-500"
@@ -391,6 +395,7 @@ export const YatimHappyDayPage = ({ user }) => {
             <thead className="bg-slate-100 text-slate-800 font-bold uppercase border-b border-slate-200">
               <tr>
                 <th className="p-3">Kode Voucher</th>
+                <th className="p-3">NIK</th>
                 <th className="p-3">Nama Anak</th>
                 <th className="p-3">Usia</th>
                 <th className="p-3">No. HP Pendamping</th>
@@ -402,10 +407,10 @@ export const YatimHappyDayPage = ({ user }) => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <TableLoading colSpan={8} text="Memuat data Yatim Happy Day..." />
+                <TableLoading colSpan={9} text="Memuat data Yatim Happy Day..." />
               ) : entries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center p-8 text-slate-400 font-medium">
+                  <td colSpan={9} className="text-center p-8 text-slate-400 font-medium">
                     Belum ada data peserta Yatim Happy Day pada filter ini.
                   </td>
                 </tr>
@@ -414,6 +419,9 @@ export const YatimHappyDayPage = ({ user }) => {
                   <tr key={entry.id} className="hover:bg-slate-50 transition-all">
                     <td className="p-3 font-mono font-bold text-orange-700 whitespace-nowrap">
                       {entry.voucher_code}
+                    </td>
+                    <td className="p-3 font-mono text-slate-600 whitespace-nowrap">
+                      {entry.nik || '-'}
                     </td>
                     <td className="p-3 font-bold text-slate-900">{entry.child_name}</td>
                     <td className="p-3 whitespace-nowrap font-semibold">{entry.age} Thn</td>
@@ -521,6 +529,18 @@ export const YatimHappyDayPage = ({ user }) => {
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-orange-500"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-600 block mb-1">NIK Anak</label>
+            <input
+              type="text"
+              maxLength={20}
+              placeholder="Contoh: 6401041205180001 (16 digit NIK sesuai KK/KIA)"
+              value={form.nik}
+              onChange={(e) => setForm({ ...form, nik: e.target.value })}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono font-medium focus:outline-none focus:ring-2 focus:ring-orange-500"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -660,6 +680,10 @@ export const YatimHappyDayPage = ({ user }) => {
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 font-semibold">Nama Anak:</span>
                 <span className="font-bold text-slate-900">{voucherEntry.child_name}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 font-semibold">NIK:</span>
+                <span className="font-mono font-bold text-slate-900">{voucherEntry.nik || '-'}</span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 font-semibold">Usia:</span>

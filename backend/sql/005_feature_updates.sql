@@ -25,6 +25,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `addon_items` LIMIT 1);
 CREATE TABLE IF NOT EXISTS `yatim_happy_day` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `voucher_code` VARCHAR(50) NOT NULL UNIQUE,
+  `nik` VARCHAR(20) NULL,
   `child_name` VARCHAR(100) NOT NULL,
   `age` INT NOT NULL,
   `companion_phone` VARCHAR(30) NOT NULL,
