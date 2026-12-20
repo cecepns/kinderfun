@@ -15,7 +15,8 @@ import {
   LogOut,
   ShieldCheck,
   Sparkles,
-  Newspaper
+  Newspaper,
+  HeartHandshake
 } from 'lucide-react';
 
 export const Sidebar = ({ isOpen, onClose, user, onLogout }) => {
@@ -40,6 +41,7 @@ export const Sidebar = ({ isOpen, onClose, user, onLogout }) => {
 
 
     { label: 'Tiket & POS', path: '/', icon: Ticket, roles: ['admin', 'staff'] },
+    { label: 'POS Yatim Happy Day', path: '/yatim-happy-day', icon: HeartHandshake, roles: ['admin', 'staff'] },
     { label: 'Poin Pelanggan', path: '/customers', icon: Award, roles: ['admin', 'staff'] },
     { label: 'Tukar Souvenir', path: '/rewards', icon: Gift, roles: ['admin', 'staff'] },
     { label: 'Absensi Staf', path: '/attendance', icon: UserCheck, roles: ['admin', 'staff'] },

@@ -47,6 +47,7 @@ CREATE TABLE `packages` (
   `weekday_price` DECIMAL(12,2) NOT NULL,
   `weekend_price` DECIMAL(12,2) NOT NULL,
   `best_value` TINYINT(1) DEFAULT 0,
+  `points_reward` INT NOT NULL DEFAULT 10,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -141,11 +142,11 @@ INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`, `phone`) VALUES
 (3, 'Staff Operator 2', 'staff2@kinderfun.com', 'staff123', 'staff', '081298765432');
 
 -- Play Packages matching poster JSON
-INSERT INTO `packages` (`id`, `name`, `duration_hours`, `is_member_package`, `visits_count`, `validity_months`, `weekday_price`, `weekend_price`, `best_value`) VALUES
-(1, '1 Jam', 1, 0, 1, 0, 30000.00, 40000.00, 0),
-(2, '2 Jam', 2, 0, 1, 0, 50000.00, 70000.00, 0),
-(3, '3 Jam', 3, 0, 1, 0, 70000.00, 90000.00, 1),
-(4, 'Member Package', 0, 1, 10, 3, 250000.00, 350000.00, 0);
+INSERT INTO `packages` (`id`, `name`, `duration_hours`, `is_member_package`, `visits_count`, `validity_months`, `weekday_price`, `weekend_price`, `best_value`, `points_reward`) VALUES
+(1, '1 Jam', 1, 0, 1, 0, 30000.00, 40000.00, 0, 10),
+(2, '2 Jam', 2, 0, 1, 0, 50000.00, 70000.00, 0, 20),
+(3, '3 Jam', 3, 0, 1, 0, 70000.00, 90000.00, 1, 30),
+(4, 'Member Package', 0, 1, 10, 3, 250000.00, 350000.00, 0, 50);
 
 -- Customers
 INSERT INTO `customers` (`id`, `parent_name`, `child_name`, `phone`, `email`, `points_balance`, `is_member`) VALUES
@@ -190,6 +191,38 @@ CREATE TABLE `settings` (
 
 -- Insert default settings
 INSERT INTO `settings` (`setting_key`, `setting_value`, `description`) VALUES
-('default_visit_points', '10', 'Default poin reward per transaksi kunjungan');
+('default_visit_points', '10', 'Default poin reward per transaksi kunjungan'),
+('yatim_weekly_quota', '10', 'Kuota maksimal program Yatim Happy Day setiap hari Kamis');
+
+-- 11. Add-on Items Table (Kaos Kaki, Minuman, Snack, dll)
+CREATE TABLE `addon_items` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(150) NOT NULL,
+  `category` VARCHAR(100) DEFAULT 'Barang',
+  `price` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `is_active` TINYINT(1) DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT INTO `addon_items` (`name`, `category`, `price`, `is_active`) VALUES
+('Kaos Kaki Anak', 'Kaos Kaki', 10000.00, 1),
+('Kaos Kaki Dewasa/Pendamping', 'Kaos Kaki', 10000.00, 1),
+('Air Mineral 330ml', 'Minuman', 5000.00, 1),
+('Susu UHT / Minuman', 'Minuman', 8000.00, 1),
+('Snack / Biskuit', 'Snack', 10000.00, 1);
+
+-- 12. Yatim Happy Day Program Table
+CREATE TABLE `yatim_happy_day` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `voucher_code` VARCHAR(50) NOT NULL UNIQUE,
+  `child_name` VARCHAR(100) NOT NULL,
+  `age` INT NOT NULL,
+  `companion_phone` VARCHAR(30) NOT NULL,
+  `address` TEXT NOT NULL,
+  `play_date` DATE NOT NULL,
+  `status` ENUM('registered', 'played') DEFAULT 'played',
+  `notes` TEXT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 

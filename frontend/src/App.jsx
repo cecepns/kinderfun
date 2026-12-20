@@ -16,6 +16,7 @@ import { AdminReportsPage } from './pages/AdminReportsPage';
 import { AdminFinancePage } from './pages/AdminFinancePage';
 import { AdminActivitiesPage } from './pages/AdminActivitiesPage';
 import { CustomerPortalPage } from './pages/CustomerPortalPage';
+import { YatimHappyDayPage } from './pages/YatimHappyDayPage';
 
 
 export function App() {
@@ -136,6 +137,7 @@ export function App() {
           <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">
             <Routes>
               <Route path="/" element={<POSPage user={user} />} />
+              <Route path="/yatim-happy-day" element={<YatimHappyDayPage user={user} />} />
               <Route path="/customers" element={<CustomerPointsPage />} />
               <Route path="/rewards" element={<RewardCatalogPage user={user} />} />
               <Route path="/attendance" element={<StaffAttendancePage user={user} />} />

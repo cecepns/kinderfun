@@ -21,6 +21,18 @@ export const API_ENDPOINTS = {
     UPDATE: (id) => `/packages/${id}`,
     DELETE: (id) => `/packages/${id}`,
   },
+  ADDONS: {
+    LIST: "/addons",
+    CREATE: "/addons",
+    UPDATE: (id) => `/addons/${id}`,
+    DELETE: (id) => `/addons/${id}`,
+  },
+  YATIM_HAPPY_DAY: {
+    LIST: "/yatim-happy-day",
+    CREATE: "/yatim-happy-day",
+    UPDATE: (id) => `/yatim-happy-day/${id}`,
+    DELETE: (id) => `/yatim-happy-day/${id}`,
+  },
   TRANSACTIONS: {
     LIST: "/transactions",
     CREATE: "/transactions",

@@ -227,6 +227,64 @@ async function initDb() {
         ON DUPLICATE KEY UPDATE setting_key = setting_key;
       `);
 
+      await dbPool.query(`
+        INSERT INTO settings (setting_key, setting_value, description)
+        VALUES ('yatim_weekly_quota', '10', 'Kuota maksimal program Yatim Happy Day setiap hari Kamis')
+        ON DUPLICATE KEY UPDATE setting_key = setting_key;
+      `);
+
+      // Add points_reward column to packages for per-package point classification
+      try {
+        const [pkgCols] = await dbPool.query("SHOW COLUMNS FROM packages LIKE 'points_reward'");
+        if (pkgCols.length === 0) {
+          await dbPool.query("ALTER TABLE packages ADD COLUMN points_reward INT NOT NULL DEFAULT 10 AFTER best_value");
+          console.log('✅ Added points_reward column to packages table.');
+        }
+      } catch (pkgMigErr) {
+        console.error('⚠️ Packages table migration error:', getErrorMessage(pkgMigErr));
+      }
+
+      // Add-on items table (Kaos Kaki, Minuman, Snack, dll)
+      await dbPool.query(`
+        CREATE TABLE IF NOT EXISTS addon_items (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          name VARCHAR(150) NOT NULL,
+          category VARCHAR(100) DEFAULT 'Barang',
+          price DECIMAL(12,2) NOT NULL DEFAULT 0,
+          is_active TINYINT(1) DEFAULT 1,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      `);
+
+      const [addonCountRows] = await dbPool.query("SELECT COUNT(*) as total FROM addon_items");
+      if (addonCountRows[0].total === 0) {
+        await dbPool.query(`
+          INSERT INTO addon_items (name, category, price, is_active) VALUES
+          ('Kaos Kaki Anak', 'Kaos Kaki', 10000, 1),
+          ('Kaos Kaki Dewasa/Pendamping', 'Kaos Kaki', 10000, 1),
+          ('Air Mineral 330ml', 'Minuman', 5000, 1),
+          ('Susu UHT / Minuman', 'Minuman', 8000, 1),
+          ('Snack / Biskuit', 'Snack', 10000, 1)
+        `);
+        console.log('✅ Seeded default addon_items table.');
+      }
+
+      // Yatim Happy Day program table (free Thursday play program, no payment & no points)
+      await dbPool.query(`
+        CREATE TABLE IF NOT EXISTS yatim_happy_day (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          voucher_code VARCHAR(50) NOT NULL UNIQUE,
+          child_name VARCHAR(100) NOT NULL,
+          age INT NOT NULL,
+          companion_phone VARCHAR(30) NOT NULL,
+          address TEXT NOT NULL,
+          play_date DATE NOT NULL,
+          status ENUM('registered', 'played') DEFAULT 'played',
+          notes TEXT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      `);
+
       // Check and migrate transactions table for multi-children and items support
       try {
         const [trxCols] = await dbPool.query("SHOW COLUMNS FROM transactions LIKE 'visitors_count'");
@@ -370,6 +428,15 @@ app.delete('/api/users/:id', async (req, res) => {
 // Customers endpoints
 app.get('/api/customers', async (req, res) => {
   const { page, limit, offset, search } = getPaginationParams(req);
+  const sortMap = {
+    points_balance: 'points_balance',
+    parent_name: 'parent_name',
+    created_at: 'created_at',
+    id: 'id'
+  };
+  const sortColumn = sortMap[req.query.sort_by] || 'id';
+  const sortOrder = String(req.query.sort_order || '').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+  const secondaryOrder = sortColumn === 'id' ? '' : ', id DESC';
 
   try {
     let sql = 'SELECT * FROM customers';
@@ -383,7 +450,7 @@ app.get('/api/customers', async (req, res) => {
       params.push(searchPattern, searchPattern, searchPattern);
     }
     
-    sql += ' ORDER BY id DESC LIMIT ? OFFSET ?';
+    sql += ` ORDER BY ${sortColumn} ${sortOrder}${secondaryOrder} LIMIT ? OFFSET ?`;
     
     const [countRows] = await dbPool.query(countSql, params);
     const total = countRows[0].total;
@@ -462,31 +529,33 @@ app.get('/api/packages', async (req, res) => {
 
 app.put('/api/packages/:id', async (req, res) => {
   const id = parseInt(req.params.id);
-  const { name, duration_hours, weekday_price, weekend_price } = req.body;
+  const { name, duration_hours, weekday_price, weekend_price, best_value, is_member_package, points_reward } = req.body;
+  const parsedPoints = points_reward !== undefined && points_reward !== '' ? Math.max(0, parseInt(points_reward, 10) || 0) : 10;
 
   try {
     await dbPool.query(
-      'UPDATE packages SET name = ?, duration_hours = ?, weekday_price = ?, weekend_price = ? WHERE id = ?',
-      [name, duration_hours, weekday_price, weekend_price, id]
+      'UPDATE packages SET name = ?, duration_hours = ?, weekday_price = ?, weekend_price = ?, best_value = ?, is_member_package = ?, points_reward = ? WHERE id = ?',
+      [name, duration_hours, weekday_price, weekend_price, best_value ? 1 : 0, is_member_package ? 1 : 0, parsedPoints, id]
     );
-    return res.json({ success: true, message: 'Harga paket berhasil diperbarui' });
+    return res.json({ success: true, message: 'Harga paket & poin berhasil diperbarui' });
   } catch (err) {
     return res.status(500).json({ success: false, message: getErrorMessage(err) });
   }
 });
 
 app.post('/api/packages', async (req, res) => {
-  const { name, duration_hours, weekday_price, weekend_price, best_value, is_member_package } = req.body;
+  const { name, duration_hours, weekday_price, weekend_price, best_value, is_member_package, points_reward } = req.body;
   if (!name || weekday_price === undefined || weekend_price === undefined) {
     return res.status(400).json({ success: false, message: 'Nama paket, harga weekday, dan harga weekend wajib diisi' });
   }
+  const parsedPoints = points_reward !== undefined && points_reward !== '' ? Math.max(0, parseInt(points_reward, 10) || 0) : 10;
 
   try {
     const [result] = await dbPool.query(
-      'INSERT INTO packages (name, duration_hours, weekday_price, weekend_price, best_value, is_member_package) VALUES (?, ?, ?, ?, ?, ?)',
-      [name, duration_hours || 1, weekday_price, weekend_price, best_value ? 1 : 0, is_member_package ? 1 : 0]
+      'INSERT INTO packages (name, duration_hours, weekday_price, weekend_price, best_value, is_member_package, points_reward) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [name, duration_hours || 1, weekday_price, weekend_price, best_value ? 1 : 0, is_member_package ? 1 : 0, parsedPoints]
     );
-    return res.status(201).json({ success: true, data: { id: result.insertId, name }, message: 'Paket bermain berhasil ditambahkan' });
+    return res.status(201).json({ success: true, data: { id: result.insertId, name, points_reward: parsedPoints }, message: 'Paket bermain berhasil ditambahkan' });
   } catch (err) {
     return res.status(500).json({ success: false, message: getErrorMessage(err) });
   }
@@ -612,10 +681,10 @@ app.post('/api/transactions', async (req, res) => {
   }
 
   try {
-    // Calculate default points if not provided: default_visit_points * visitors_count
+    // Calculate default points if not provided: per-package points_reward or default_visit_points
     let finalPoints = 10;
     if (points_earned !== undefined && points_earned !== null) {
-      finalPoints = parseInt(points_earned, 10);
+      finalPoints = Math.max(0, parseInt(points_earned, 10) || 0);
     } else {
       let defaultPointsPerKid = 10;
       const [settingRows] = await dbPool.query(
@@ -624,7 +693,40 @@ app.post('/api/transactions', async (req, res) => {
       if (settingRows.length > 0 && settingRows[0].setting_value !== undefined) {
         defaultPointsPerKid = parseInt(settingRows[0].setting_value, 10) || 10;
       }
-      finalPoints = defaultPointsPerKid * Math.max(1, finalVisitorsCount);
+      if (items && Array.isArray(items) && items.length > 0) {
+        const ticketItems = items.filter(i => i.type === 'ticket');
+        if (ticketItems.length > 0) {
+          const pkgIds = [...new Set(ticketItems.map(t => parseInt(t.package_id, 10)).filter(Boolean))];
+          const pkgPointsMap = new Map();
+          if (pkgIds.length > 0) {
+            const placeholders = pkgIds.map(() => '?').join(',');
+            const [pkgPointRows] = await dbPool.query(
+              `SELECT id, points_reward FROM packages WHERE id IN (${placeholders})`,
+              pkgIds
+            );
+            pkgPointRows.forEach(p => {
+              pkgPointsMap.set(Number(p.id), p.points_reward !== null && p.points_reward !== undefined ? Number(p.points_reward) : defaultPointsPerKid);
+            });
+          }
+          finalPoints = ticketItems.reduce((sum, t) => {
+            const qty = parseInt(t.qty, 10) || 1;
+            const pts = t.points_reward !== undefined
+              ? Number(t.points_reward)
+              : (pkgPointsMap.get(parseInt(t.package_id, 10)) ?? defaultPointsPerKid);
+            return sum + (pts * qty);
+          }, 0);
+        } else {
+          finalPoints = defaultPointsPerKid * Math.max(1, finalVisitorsCount);
+        }
+      } else if (primaryPackageId) {
+        const [pkgPointRows] = await dbPool.query('SELECT points_reward FROM packages WHERE id = ? LIMIT 1', [primaryPackageId]);
+        const pkgPts = pkgPointRows.length > 0 && pkgPointRows[0].points_reward !== null
+          ? Number(pkgPointRows[0].points_reward)
+          : defaultPointsPerKid;
+        finalPoints = pkgPts * Math.max(1, finalVisitorsCount);
+      } else {
+        finalPoints = defaultPointsPerKid * Math.max(1, finalVisitorsCount);
+      }
     }
 
     let finalAmount = calculatedAmount;
@@ -1750,6 +1852,291 @@ app.delete('/api/activities/:id', async (req, res) => {
   }
 });
 
+// Add-on items endpoints (Kaos Kaki, Minuman, Snack, dll)
+app.get('/api/addons', async (req, res) => {
+  const { page, limit, offset, search } = getPaginationParams(req);
+  const activeOnly = req.query.active_only === 'true' || req.query.active_only === '1';
+
+  try {
+    const conditions = [];
+    const params = [];
+
+    if (activeOnly) {
+      conditions.push('is_active = 1');
+    }
+    if (search) {
+      conditions.push('(name LIKE ? OR category LIKE ?)');
+      const pattern = `%${search}%`;
+      params.push(pattern, pattern);
+    }
+
+    const whereClause = conditions.length > 0 ? ' WHERE ' + conditions.join(' AND ') : '';
+    const countSql = `SELECT COUNT(*) as total FROM addon_items${whereClause}`;
+    const sql = `SELECT * FROM addon_items${whereClause} ORDER BY id ASC LIMIT ? OFFSET ?`;
+
+    const [countRows] = await dbPool.query(countSql, params);
+    const total = countRows[0].total;
+    const totalPages = Math.ceil(total / limit) || 1;
+
+    const [rows] = await dbPool.query(sql, [...params, limit, offset]);
+    return res.json({ success: true, data: rows, pagination: { page, limit, total, totalPages } });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+app.post('/api/addons', async (req, res) => {
+  const { name, category, price, is_active } = req.body;
+  if (!name || price === undefined || price === '') {
+    return res.status(400).json({ success: false, message: 'Nama barang dan harga wajib diisi' });
+  }
+
+  try {
+    const [result] = await dbPool.query(
+      'INSERT INTO addon_items (name, category, price, is_active) VALUES (?, ?, ?, ?)',
+      [String(name).trim(), category || 'Barang', parseFloat(price) || 0, is_active === false || is_active === 0 ? 0 : 1]
+    );
+    return res.status(201).json({
+      success: true,
+      data: { id: result.insertId, name, category: category || 'Barang', price: parseFloat(price) || 0 },
+      message: 'Barang tambahan berhasil ditambahkan'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+app.put('/api/addons/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const { name, category, price, is_active } = req.body;
+  if (!name || price === undefined || price === '') {
+    return res.status(400).json({ success: false, message: 'Nama barang dan harga wajib diisi' });
+  }
+
+  try {
+    const [result] = await dbPool.query(
+      'UPDATE addon_items SET name = ?, category = ?, price = ?, is_active = ? WHERE id = ?',
+      [String(name).trim(), category || 'Barang', parseFloat(price) || 0, is_active === false || is_active === 0 ? 0 : 1, id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Data barang tidak ditemukan' });
+    }
+    return res.json({ success: true, message: 'Harga barang berhasil diperbarui' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+app.delete('/api/addons/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const [result] = await dbPool.query('DELETE FROM addon_items WHERE id = ?', [id]);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Data barang tidak ditemukan' });
+    }
+    return res.json({ success: true, message: 'Barang tambahan berhasil dihapus' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+// Yatim Happy Day POS Program endpoints (Gratis setiap hari Kamis, tanpa pembayaran & tanpa poin)
+app.get('/api/yatim-happy-day', async (req, res) => {
+  const { page, limit, offset, search } = getPaginationParams(req);
+  const range = resolveDateRange(req.query, null);
+  const playDate = isValidDateStr(req.query.play_date) ? req.query.play_date.trim() : '';
+
+  try {
+    const [quotaRows] = await dbPool.query(
+      "SELECT setting_value FROM settings WHERE setting_key = 'yatim_weekly_quota' LIMIT 1"
+    );
+    const weeklyQuota = quotaRows.length > 0 ? Math.max(1, parseInt(quotaRows[0].setting_value, 10) || 10) : 10;
+
+    const conditions = [];
+    const params = [];
+
+    if (playDate) {
+      conditions.push('play_date = ?');
+      params.push(playDate);
+    } else if (range.hasFilter) {
+      conditions.push('play_date >= ? AND play_date <= ?');
+      params.push(range.startDate, range.endDate);
+    }
+
+    if (search) {
+      conditions.push('(child_name LIKE ? OR voucher_code LIKE ? OR companion_phone LIKE ? OR address LIKE ?)');
+      const pattern = `%${search}%`;
+      params.push(pattern, pattern, pattern, pattern);
+    }
+
+    const whereClause = conditions.length > 0 ? ' WHERE ' + conditions.join(' AND ') : '';
+    const countSql = `SELECT COUNT(*) as total FROM yatim_happy_day${whereClause}`;
+    const sql = `SELECT * FROM yatim_happy_day${whereClause} ORDER BY play_date DESC, id DESC LIMIT ? OFFSET ?`;
+
+    const [countRows] = await dbPool.query(countSql, params);
+    const total = countRows[0].total;
+    const totalPages = Math.ceil(total / limit) || 1;
+
+    const [rows] = await dbPool.query(sql, [...params, limit, offset]);
+
+    let usedForDate = 0;
+    if (playDate) {
+      const [dateCountRows] = await dbPool.query(
+        'SELECT COUNT(*) as total FROM yatim_happy_day WHERE play_date = ?',
+        [playDate]
+      );
+      usedForDate = Number(dateCountRows[0].total) || 0;
+    }
+
+    return res.json({
+      success: true,
+      data: rows,
+      meta: {
+        quota: weeklyQuota,
+        used_for_date: usedForDate,
+        remaining_for_date: Math.max(0, weeklyQuota - usedForDate)
+      },
+      pagination: { page, limit, total, totalPages }
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+app.post('/api/yatim-happy-day', async (req, res) => {
+  const { child_name, age, companion_phone, address, play_date, status, notes, voucher_code } = req.body;
+  if (!child_name || !age || !companion_phone || !address) {
+    return res.status(400).json({
+      success: false,
+      message: 'Nama anak, usia, no HP pendamping, dan alamat wajib diisi'
+    });
+  }
+
+  const parsedAge = parseInt(age, 10);
+  if (Number.isNaN(parsedAge) || parsedAge < 1 || parsedAge > 17) {
+    return res.status(400).json({ success: false, message: 'Usia anak harus antara 1 - 17 tahun' });
+  }
+
+  const targetDate = isValidDateStr(play_date) ? play_date.trim() : formatLocalDate(new Date());
+
+  try {
+    const [quotaRows] = await dbPool.query(
+      "SELECT setting_value FROM settings WHERE setting_key = 'yatim_weekly_quota' LIMIT 1"
+    );
+    const weeklyQuota = quotaRows.length > 0 ? Math.max(1, parseInt(quotaRows[0].setting_value, 10) || 10) : 10;
+
+    const [countRows] = await dbPool.query(
+      'SELECT COUNT(*) as total FROM yatim_happy_day WHERE play_date = ?',
+      [targetDate]
+    );
+    const usedCount = Number(countRows[0].total) || 0;
+
+    if (usedCount >= weeklyQuota) {
+      return res.status(400).json({
+        success: false,
+        message: `Kuota Yatim Happy Day untuk tanggal ${targetDate} sudah penuh (maksimal ${weeklyQuota} anak)`
+      });
+    }
+
+    const generatedCode = voucher_code && String(voucher_code).trim()
+      ? String(voucher_code).trim().toUpperCase()
+      : `KF-YHD-${targetDate.replace(/-/g, '')}-${String(usedCount + 1).padStart(3, '0')}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const validStatus = status === 'registered' ? 'registered' : 'played';
+
+    const [result] = await dbPool.query(
+      `INSERT INTO yatim_happy_day (voucher_code, child_name, age, companion_phone, address, play_date, status, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [generatedCode, String(child_name).trim(), parsedAge, String(companion_phone).trim(), String(address).trim(), targetDate, validStatus, notes || '']
+    );
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        id: result.insertId,
+        voucher_code: generatedCode,
+        child_name: String(child_name).trim(),
+        age: parsedAge,
+        companion_phone: String(companion_phone).trim(),
+        address: String(address).trim(),
+        play_date: targetDate,
+        status: validStatus,
+        notes: notes || ''
+      },
+      message: `Data Yatim Happy Day berhasil disimpan! Kode Voucher: ${generatedCode}`
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+app.put('/api/yatim-happy-day/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const { child_name, age, companion_phone, address, play_date, status, notes } = req.body;
+  if (!child_name || !age || !companion_phone || !address) {
+    return res.status(400).json({
+      success: false,
+      message: 'Nama anak, usia, no HP pendamping, dan alamat wajib diisi'
+    });
+  }
+
+  const parsedAge = parseInt(age, 10);
+  if (Number.isNaN(parsedAge) || parsedAge < 1 || parsedAge > 17) {
+    return res.status(400).json({ success: false, message: 'Usia anak harus antara 1 - 17 tahun' });
+  }
+
+  const targetDate = isValidDateStr(play_date) ? play_date.trim() : formatLocalDate(new Date());
+  const validStatus = status === 'registered' ? 'registered' : 'played';
+
+  try {
+    const [existingRows] = await dbPool.query('SELECT play_date FROM yatim_happy_day WHERE id = ?', [id]);
+    if (existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Data peserta Yatim Happy Day tidak ditemukan' });
+    }
+
+    if (existingRows[0].play_date !== targetDate) {
+      const [quotaRows] = await dbPool.query(
+        "SELECT setting_value FROM settings WHERE setting_key = 'yatim_weekly_quota' LIMIT 1"
+      );
+      const weeklyQuota = quotaRows.length > 0 ? Math.max(1, parseInt(quotaRows[0].setting_value, 10) || 10) : 10;
+      const [countRows] = await dbPool.query(
+        'SELECT COUNT(*) as total FROM yatim_happy_day WHERE play_date = ? AND id <> ?',
+        [targetDate, id]
+      );
+      if ((Number(countRows[0].total) || 0) >= weeklyQuota) {
+        return res.status(400).json({
+          success: false,
+          message: `Kuota Yatim Happy Day untuk tanggal ${targetDate} sudah penuh (maksimal ${weeklyQuota} anak)`
+        });
+      }
+    }
+
+    await dbPool.query(
+      `UPDATE yatim_happy_day
+       SET child_name = ?, age = ?, companion_phone = ?, address = ?, play_date = ?, status = ?, notes = ?
+       WHERE id = ?`,
+      [String(child_name).trim(), parsedAge, String(companion_phone).trim(), String(address).trim(), targetDate, validStatus, notes || '', id]
+    );
+
+    return res.json({ success: true, message: 'Data peserta Yatim Happy Day berhasil diperbarui' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
+app.delete('/api/yatim-happy-day/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  try {
+    const [result] = await dbPool.query('DELETE FROM yatim_happy_day WHERE id = ?', [id]);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: 'Data peserta Yatim Happy Day tidak ditemukan' });
+    }
+    return res.json({ success: true, message: 'Data peserta Yatim Happy Day berhasil dihapus' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: getErrorMessage(err) });
+  }
+});
+
 // Settings endpoints
 app.get('/api/settings', async (req, res) => {
   try {
@@ -1765,23 +2152,34 @@ app.get('/api/settings', async (req, res) => {
 });
 
 app.put('/api/settings', async (req, res) => {
-  const { default_visit_points } = req.body;
+  const { default_visit_points, yatim_weekly_quota } = req.body;
 
-  if (default_visit_points === undefined) {
-    return res.status(400).json({ success: false, message: 'Pengaturan default poin wajib diisi' });
+  if (default_visit_points === undefined && yatim_weekly_quota === undefined) {
+    return res.status(400).json({ success: false, message: 'Minimal satu pengaturan wajib diisi' });
   }
 
-  const valStr = String(parseInt(default_visit_points) || 10);
-
   try {
-    await dbPool.query(
-      `INSERT INTO settings (setting_key, setting_value, description)
-       VALUES ('default_visit_points', ?, 'Default poin reward per transaksi kunjungan')
-       ON DUPLICATE KEY UPDATE setting_value = ?`,
-      [valStr, valStr]
-    );
+    if (default_visit_points !== undefined) {
+      const valStr = String(Math.max(0, parseInt(default_visit_points, 10) || 10));
+      await dbPool.query(
+        `INSERT INTO settings (setting_key, setting_value, description)
+         VALUES ('default_visit_points', ?, 'Default poin reward per transaksi kunjungan')
+         ON DUPLICATE KEY UPDATE setting_value = ?`,
+        [valStr, valStr]
+      );
+    }
 
-    return res.json({ success: true, message: 'Pengaturan poin berhasil disimpan!' });
+    if (yatim_weekly_quota !== undefined) {
+      const quotaStr = String(Math.max(1, parseInt(yatim_weekly_quota, 10) || 10));
+      await dbPool.query(
+        `INSERT INTO settings (setting_key, setting_value, description)
+         VALUES ('yatim_weekly_quota', ?, 'Kuota maksimal program Yatim Happy Day setiap hari Kamis')
+         ON DUPLICATE KEY UPDATE setting_value = ?`,
+        [quotaStr, quotaStr]
+      );
+    }
+
+    return res.json({ success: true, message: 'Pengaturan berhasil disimpan!' });
   } catch (err) {
     return res.status(500).json({ success: false, message: getErrorMessage(err) });
   }

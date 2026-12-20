@@ -17,7 +17,8 @@ import {
   Phone,
   Mail,
   UserCheck,
-  Settings
+  Settings,
+  ArrowUpDown
 } from 'lucide-react';
 
 
@@ -30,6 +31,7 @@ export const CustomerPointsPage = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [sortOption, setSortOption] = useState('newest'); // 'newest' | 'points_desc' | 'points_asc'
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -96,15 +98,25 @@ export const CustomerPointsPage = () => {
 
   useEffect(() => {
     fetchCustomers();
-  }, [page, limit, debouncedSearch]);
+  }, [page, limit, debouncedSearch, sortOption]);
 
   const fetchCustomers = async () => {
     setLoading(true);
     try {
+      const sortParams = {};
+      if (sortOption === 'points_desc') {
+        sortParams.sort_by = 'points_balance';
+        sortParams.sort_order = 'DESC';
+      } else if (sortOption === 'points_asc') {
+        sortParams.sort_by = 'points_balance';
+        sortParams.sort_order = 'ASC';
+      }
+
       const res = await request.get(API_ENDPOINTS.CUSTOMERS.LIST, {
         page,
         limit,
-        search: debouncedSearch
+        search: debouncedSearch,
+        ...sortParams
       });
       if (res.success) {
         setCustomers(res.data);
@@ -288,19 +300,37 @@ export const CustomerPointsPage = () => {
 
       <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Cari orang tua / anak / No HP..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Cari orang tua / anak / No HP..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <ArrowUpDown className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <select
+                value={sortOption}
+                onChange={(e) => {
+                  setSortOption(e.target.value);
+                  setPage(1);
+                }}
+                className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="newest">Urutan: Pendaftar Terbaru</option>
+                <option value="points_desc">Poin: Terbanyak → Terendah</option>
+                <option value="points_asc">Poin: Terendah → Terbanyak</option>
+              </select>
+            </div>
           </div>
 
           <div className="text-xs text-slate-500 font-medium">
-            * Setiap 1 anak kunjungan otomatis mendapatkan <strong className="text-amber-600 font-bold">{defaultVisitPoints} Poin</strong>
+            * Poin default <strong className="text-amber-600 font-bold">{defaultVisitPoints} Poin</strong> (mengikuti klasifikasi paket)
           </div>
         </div>
 

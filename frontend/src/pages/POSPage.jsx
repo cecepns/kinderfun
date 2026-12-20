@@ -25,17 +25,11 @@ import {
   MinusCircle
 } from 'lucide-react';
 
-const QUICK_ADDONS = [
-  { name: 'Kaos Kaki Anak', price: 10000 },
-  { name: 'Kaos Kaki Dewasa/Pendamping', price: 10000 },
-  { name: 'Air Mineral 330ml', price: 5000 },
-  { name: 'Susu UHT / Minuman', price: 8000 },
-  { name: 'Snack / Biskuit', price: 10000 },
-];
-
-export const POSPage = () => {
+export const POSPage = ({ user }) => {
   const [packages, setPackages] = useState([]);
   const [packagesLoading, setPackagesLoading] = useState(true);
+  const [quickAddons, setQuickAddons] = useState([]);
+  const [addonsLoading, setAddonsLoading] = useState(true);
   const [customers, setCustomers] = useState([]);
   const [custLoading, setCustLoading] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -45,6 +39,7 @@ export const POSPage = () => {
   });
   const [paymentMethod, setPaymentMethod] = useState('qris');
   const [defaultVisitPoints, setDefaultVisitPoints] = useState(10);
+  const [customPointsEarned, setCustomPointsEarned] = useState(null);
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -86,6 +81,7 @@ export const POSPage = () => {
   useEffect(() => {
     fetchSettings();
     fetchPackages();
+    fetchQuickAddons();
     fetchCustomers();
   }, []);
 
@@ -118,6 +114,23 @@ export const POSPage = () => {
       toast.error(err.message || 'Gagal memuat paket bermain');
     } finally {
       setPackagesLoading(false);
+    }
+  };
+
+  const fetchQuickAddons = async () => {
+    setAddonsLoading(true);
+    try {
+      const res = await request.get(API_ENDPOINTS.ADDONS.LIST, {
+        active_only: 'true',
+        limit: 100
+      });
+      if (res.success) {
+        setQuickAddons(res.data || []);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Gagal memuat daftar barang');
+    } finally {
+      setAddonsLoading(false);
     }
   };
 
@@ -165,6 +178,9 @@ export const POSPage = () => {
     if (kids.length > 0 && ticketItems.length === 0 && packages.length > 0) {
       const defaultPkg = activePackage || packages[0];
       const price = isWeekend ? Number(defaultPkg.weekend_price) : Number(defaultPkg.weekday_price);
+      const pkgPoints = defaultPkg.points_reward !== undefined && defaultPkg.points_reward !== null
+        ? Number(defaultPkg.points_reward)
+        : defaultVisitPoints;
       setTicketItems([{
         id: Date.now(),
         child_name: kids[0],
@@ -172,6 +188,7 @@ export const POSPage = () => {
         package_name: defaultPkg.name,
         duration_hours: defaultPkg.duration_hours,
         is_member_package: defaultPkg.is_member_package,
+        points_reward: pkgPoints,
         price,
         qty: 1
       }]);
@@ -187,6 +204,9 @@ export const POSPage = () => {
 
     const targetName = (childName || childNameInput || '').trim() || `Anak ${ticketItems.length + 1}`;
     const price = isWeekend ? Number(pkg.weekend_price) : Number(pkg.weekday_price);
+    const pkgPoints = pkg.points_reward !== undefined && pkg.points_reward !== null
+      ? Number(pkg.points_reward)
+      : defaultVisitPoints;
 
     const newItem = {
       id: Date.now() + Math.random(),
@@ -195,16 +215,19 @@ export const POSPage = () => {
       package_name: pkg.name,
       duration_hours: pkg.duration_hours,
       is_member_package: pkg.is_member_package,
+      points_reward: pkgPoints,
       price,
       qty: 1
     };
 
+    setCustomPointsEarned(null);
     setTicketItems(prev => [...prev, newItem]);
     setChildNameInput('');
     toast.success(`Tiket bermain untuk ${targetName} (${pkg.name}) ditambahkan!`);
   };
 
   const handleRemoveChildTicket = (id) => {
+    setCustomPointsEarned(null);
     setTicketItems(prev => prev.filter(t => t.id !== id));
   };
 
@@ -212,7 +235,11 @@ export const POSPage = () => {
     const pkg = packages.find(p => p.id === parseInt(newPackageId));
     if (!pkg) return;
     const price = isWeekend ? Number(pkg.weekend_price) : Number(pkg.weekday_price);
+    const pkgPoints = pkg.points_reward !== undefined && pkg.points_reward !== null
+      ? Number(pkg.points_reward)
+      : defaultVisitPoints;
 
+    setCustomPointsEarned(null);
     setTicketItems(prev => prev.map(t => {
       if (t.id === ticketId) {
         return {
@@ -221,6 +248,7 @@ export const POSPage = () => {
           package_name: pkg.name,
           duration_hours: pkg.duration_hours,
           is_member_package: pkg.is_member_package,
+          points_reward: pkgPoints,
           price
         };
       }
@@ -301,7 +329,13 @@ export const POSPage = () => {
   const ticketSubtotal = ticketItems.reduce((acc, t) => acc + (t.price * (t.qty || 1)), 0);
   const addonSubtotal = addonItems.reduce((acc, a) => acc + (a.subtotal || a.price * a.qty), 0);
   const totalAmount = ticketSubtotal + addonSubtotal;
-  const pointsEarned = defaultVisitPoints * Math.max(1, totalVisitors);
+  const autoPointsEarned = ticketItems.length > 0
+    ? ticketItems.reduce((acc, t) => {
+        const pts = t.points_reward !== undefined && t.points_reward !== null ? Number(t.points_reward) : defaultVisitPoints;
+        return acc + (pts * (parseInt(t.qty) || 1));
+      }, 0)
+    : (addonItems.length > 0 ? 0 : defaultVisitPoints);
+  const pointsEarned = customPointsEarned !== null ? Math.max(0, parseInt(customPointsEarned, 10) || 0) : autoPointsEarned;
 
   const handleAddChildField = () => {
     setNewCustForm(prev => ({ ...prev, children: [...prev.children, ''] }));
@@ -351,6 +385,9 @@ export const POSPage = () => {
         if (packages.length > 0) {
           const defaultPkg = activePackage || packages[0];
           const price = isWeekend ? Number(defaultPkg.weekend_price) : Number(defaultPkg.weekday_price);
+          const pkgPoints = defaultPkg.points_reward !== undefined && defaultPkg.points_reward !== null
+            ? Number(defaultPkg.points_reward)
+            : defaultVisitPoints;
           const initialTickets = validChildren.map((name, i) => ({
             id: Date.now() + i,
             child_name: name,
@@ -358,9 +395,11 @@ export const POSPage = () => {
             package_name: defaultPkg.name,
             duration_hours: defaultPkg.duration_hours,
             is_member_package: defaultPkg.is_member_package,
+            points_reward: pkgPoints,
             price,
             qty: 1
           }));
+          setCustomPointsEarned(null);
           setTicketItems(initialTickets);
         }
       }
@@ -387,6 +426,7 @@ export const POSPage = () => {
           child_name: t.child_name,
           package_id: t.package_id,
           package_name: t.package_name,
+          points_reward: t.points_reward,
           price: t.price,
           qty: t.qty || 1
         })),
@@ -433,6 +473,7 @@ export const POSPage = () => {
         setTicketItems([]);
         setAddonItems([]);
         setSelectedCustomer(null);
+        setCustomPointsEarned(null);
         setNotes('');
         fetchTransactions();
       }
@@ -647,10 +688,13 @@ export const POSPage = () => {
                         </p>
                       </div>
 
-                      <div className="mt-3 pt-2 border-t border-slate-200/80">
+                      <div className="mt-3 pt-2 border-t border-slate-200/80 flex items-center justify-between gap-1">
                         <p className="text-xs font-extrabold text-orange-600">
                           Rp {price.toLocaleString('id-ID')}
                         </p>
+                        <span className="text-[10px] font-bold text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">
+                          +{pkg.points_reward ?? defaultVisitPoints} Poin
+                        </span>
                       </div>
                     </div>
                   );
@@ -697,23 +741,31 @@ export const POSPage = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {QUICK_ADDONS.map((addon, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => handleAddQuickAddon(addon)}
-                  className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-left transition-all group flex flex-col justify-between"
-                >
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-emerald-900">{addon.name}</span>
-                  <div className="mt-2 flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-emerald-700">Rp {addon.price.toLocaleString('id-ID')}</span>
-                    <span className="w-5 h-5 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 transition-all">
-                      <Plus className="w-3 h-3" />
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
+            {addonsLoading ? (
+              <LoadingSpinner text="Memuat daftar barang..." size="sm" />
+            ) : quickAddons.length === 0 ? (
+              <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                Belum ada daftar barang. {user?.role === 'admin' ? 'Tambahkan di menu Manajemen Paket Tiket → Harga Barang.' : ''}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {quickAddons.map((addon) => (
+                  <button
+                    key={addon.id}
+                    onClick={() => handleAddQuickAddon({ ...addon, price: Number(addon.price) })}
+                    className="p-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-left transition-all group flex flex-col justify-between"
+                  >
+                    <span className="text-xs font-bold text-slate-800 group-hover:text-emerald-900">{addon.name}</span>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-emerald-700">Rp {Number(addon.price).toLocaleString('id-ID')}</span>
+                      <span className="w-5 h-5 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 transition-all">
+                        <Plus className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
         </div>
@@ -881,13 +933,22 @@ export const POSPage = () => {
                     <span className="font-bold text-slate-800">Rp {addonSubtotal.toLocaleString('id-ID')}</span>
                   </div>
                 )}
-                <div className="flex items-center justify-between text-amber-700 bg-amber-50/80 p-2 rounded-lg border border-amber-200">
+                <div className="flex items-center justify-between text-amber-700 bg-amber-50/80 p-2 rounded-lg border border-amber-200 gap-2">
                   <span className="font-bold flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" /> Perolehan Poin Kunjungan:
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600" /> Perolehan Poin:
                   </span>
-                  <span className="font-extrabold text-amber-900 bg-white px-2 py-0.5 rounded border border-amber-200">
-                    +{pointsEarned} Poin
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-extrabold text-amber-700">+</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={pointsEarned}
+                      onChange={(e) => setCustomPointsEarned(e.target.value)}
+                      className="w-16 px-2 py-0.5 rounded border border-amber-300 bg-white text-center font-extrabold text-amber-900 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      title="Edit perolehan poin untuk transaksi ini"
+                    />
+                    <span className="text-xs font-bold text-amber-800">Poin</span>
+                  </div>
                 </div>
 
                 <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-base font-black">
