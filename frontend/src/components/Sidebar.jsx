@@ -78,9 +78,9 @@ export const Sidebar = ({ isOpen, onClose, user, onLogout }) => {
       {/* Promo Poin Graphic */}
       <div className="px-3 py-2 shrink-0">
         <img
-          src="/promo-poin-kinderfun.png"
+          src="/promo-poin-kinderfun.png?v=2"
           alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
-          className="w-full h-auto object-contain block drop-shadow-sm"
+          className="w-full h-auto object-contain block"
         />
       </div>
 

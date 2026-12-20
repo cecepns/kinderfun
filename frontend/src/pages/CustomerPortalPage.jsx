@@ -227,7 +227,7 @@ export const CustomerPortalPage = () => {
           <div className="p-6 sm:p-8 space-y-5">
             <div className="px-1">
               <img
-                src="/promo-poin-kinderfun.png"
+                src="/promo-poin-kinderfun.png?v=2"
                 alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
                 className="w-full h-auto object-contain block"
               />
@@ -347,9 +347,9 @@ export const CustomerPortalPage = () => {
         {/* PROMO POIN GRAPHIC */}
         <div className="px-1 py-1">
           <img
-            src="/promo-poin-kinderfun.png"
+            src="/promo-poin-kinderfun.png?v=2"
             alt="Makin Sering Main, Makin Seru! Makin Lama Bermain, Makin Banyak Poin!"
-            className="w-full h-auto object-contain block drop-shadow-sm"
+            className="w-full h-auto object-contain block"
           />
         </div>
 
